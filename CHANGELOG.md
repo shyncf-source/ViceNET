@@ -1,5 +1,17 @@
 # ViceNet changelog
 
+## Next
+
+**Two-person animations that play, meet and end properly**
+- **They ended as they began:** the animation block had the duration and flags at the wrong offsets, so the game read a duration of 0. The layout is corrected.
+- **Hug, kiss and handshake are the game's own pairs now.** The catalog's lines were photo poses and a dismissive wave. Those three lines are updated in your list if you haven't changed them. New: kiss on the cheek, passionate kiss, long kiss, supportive hug, fist bump.
+- **The two stand where the clip has them,** read from the animation files, so the lips and hands meet.
+- **The long kiss goes on until you move** (W/A/S/D or the left stick).
+- **Faces kiss too:** eyes shut, lips puckered; in a deep kiss the lips open and close.
+- **The AI sees the list of animations.** It never reached the prompt, so it nearly always picked "kiss".
+- **An animation that didn't play isn't noted as done,** and the first minute after loading no longer drops them silently.
+- **Adults only, checked on both people right before it plays.** If it can't be shown, it doesn't play.
+
 ## 2.1.20
 
 **Companions never fight you, every frame**
