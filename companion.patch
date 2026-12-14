@@ -17,14 +17,14 @@ index 3ff9890..09c30c2 100644
  	vars := map[string]any{"actor": actorInfo(n.ID), "player": playerInfo(), "params": params, "npc": actorInfo(n.ID)}
  	if a.File.Notification != "" {
 diff --git a/companion/config.go b/companion/config.go
-index ccd6369..4788fe1 100644
+index ccd6369..01b130a 100644
 --- a/companion/config.go
 +++ b/companion/config.go
 @@ -1013,6 +1013,9 @@ func loadConfig(dir string) {
  			}
  		}
  	}
-+	if versionLess(c.ConfigVersion, "2.1.21") {
++	if versionLess(c.ConfigVersion, "2.1.26") {
 +		c.PairedAnims = fixPairedList(c.PairedAnims) // the game's own hug, kiss and handshake
 +	}
  	if c.PocketTTSPort == 0 { // (2.1.14) Pocket-TTS's settings
