@@ -1,7 +1,8 @@
-diff -ruN a/actions.go b/actions.go
+diff --git a/companion/actions.go b/companion/actions.go
+index 3ff9890..09c30c2 100644
 --- a/companion/actions.go
 +++ b/companion/actions.go
-@@ -972,6 +972,13 @@
+@@ -972,6 +972,13 @@ func runAction(s *Snapshot, n NPC, name string, params map[string]string) {
  	t0 := time.Now()
  	msg := a.run(s, n, params)
  	delete(params, "_forced")
@@ -15,10 +16,11 @@ diff -ruN a/actions.go b/actions.go
  	noteDone(n.Key, a.Name, params)
  	vars := map[string]any{"actor": actorInfo(n.ID), "player": playerInfo(), "params": params, "npc": actorInfo(n.ID)}
  	if a.File.Notification != "" {
-diff -ruN a/config.go b/config.go
+diff --git a/companion/config.go b/companion/config.go
+index ccd6369..4788fe1 100644
 --- a/companion/config.go
 +++ b/companion/config.go
-@@ -1012,6 +1012,9 @@
+@@ -1013,6 +1013,9 @@ func loadConfig(dir string) {
  			}
  		}
  	}
@@ -28,10 +30,11 @@ diff -ruN a/config.go b/config.go
  	if c.PocketTTSPort == 0 { // (2.1.14) Pocket-TTS's settings
  		c.PocketTTSPort, c.PocketTTSClone, c.PocketTTSThreads = 8891, true, 2
  	}
-diff -ruN a/dialogue.go b/dialogue.go
+diff --git a/companion/dialogue.go b/companion/dialogue.go
+index bb0ec96..b1455f5 100644
 --- a/companion/dialogue.go
 +++ b/companion/dialogue.go
-@@ -617,6 +617,7 @@
+@@ -617,6 +617,7 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
  	}
  	speech = varyOpener(n, tameSpanish(n, tameFillers(n, speech)))
  	speech = stripSpokenNumber(n, speech, action) // (2.0.61) numbers only through the contact actions
@@ -39,7 +42,7 @@ diff -ruN a/dialogue.go b/dialogue.go
  	speech = capRoleplay(n, speech)               // (1.31) balanced asterisks; a beat only now and then
  	if strings.TrimSpace(speech) == "" {
  		return
-@@ -663,6 +664,16 @@
+@@ -663,6 +664,16 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
  	if (action == "" || strings.EqualFold(action, "NONE")) && target == "player" && !onPhone && agreesToComeAlong(n, p, trigger, speech) {
  		action, params = "FollowPlayer", map[string]string{} // (1.27) "okay, lead the way" is a yes to following
  	}
@@ -56,8 +59,10 @@ diff -ruN a/dialogue.go b/dialogue.go
  	// (2.0.6) a meet/visit/ride/plan action shouldn't fire on a line that's actually turning it down
  	meetActs := map[string]bool{"meetplayer": true, "visitplayer": true, "pickupplayer": true, "planmeetup": true}
  	if action != "" && meetActs[strings.ToLower(action)] && soundsLikeDecline(speech) {
-diff -ruN a/paired_test.go b/paired_test.go
---- a/companion/paired_test.go
+diff --git a/companion/paired_test.go b/companion/paired_test.go
+new file mode 100644
+index 0000000..b75356c
+--- /dev/null
 +++ b/companion/paired_test.go
 @@ -0,0 +1,154 @@
 +package main
@@ -214,10 +219,11 @@ diff -ruN a/paired_test.go b/paired_test.go
 +		t.Errorf("yours: %s", got)
 +	}
 +}
-diff -ruN a/pairedanim.go b/pairedanim.go
+diff --git a/companion/pairedanim.go b/companion/pairedanim.go
+index f09ff7f..eb0e42c 100644
 --- a/companion/pairedanim.go
 +++ b/companion/pairedanim.go
-@@ -3,7 +3,9 @@
+@@ -3,7 +3,9 @@ package main
  import (
  	"encoding/json"
  	"fmt"
@@ -227,7 +233,7 @@ diff -ruN a/pairedanim.go b/pairedanim.go
  	"strconv"
  	"strings"
  	"sync"
-@@ -16,7 +18,8 @@
+@@ -16,7 +18,8 @@ import (
  // (the argument block that mod verified for this build). ViceNet does this itself: the mod is not needed.
  //
  // The list is on the Settings page, one per line: name | dict A | clip A | dict B | clip B | forward m | side m |
@@ -237,7 +243,7 @@ diff -ruN a/pairedanim.go b/pairedanim.go
  // lines whose animation dictionaries this game actually has are offered (checked in the game at start).
  // The Paired Anim Player mod is the way to find and test new pairs: what works there, add here.
  
-@@ -24,10 +27,15 @@
+@@ -24,10 +27,15 @@ import (
  // anim.rpf): 32 two-person and social animations, dictionaries and clips as 0x hashes. The 2.0.21 list (GTA V
  // dictionary names) is kept as oldPairedAnims, only to recognise an unchanged list when updating.
  const defaultPairedAnims = `# GTA VI 1.0.2.1 catalog (RageMC, ViceNet PR #3). name | dict A | clip A | dict B | clip B | forward m | side m | heading | loop | ms
@@ -255,7 +261,7 @@ diff -ruN a/pairedanim.go b/pairedanim.go
  slap | 0xc59f8ec2 | 0x3f3cd86f | 0xc59f8ec2 | 0xf350115d | 0.95 | 0 | 180 | 0 | 1667
  headbutt | 0x07375895 | 0x94f7e7f7 | 0x07375895 | 0x5780aa31 | 0.95 | 0 | 180 | 0 | 2333
  chestbump | 0x9e4b173b | 0xc6725852 | 0x9e4b173b | 0x4eef1d9b | 0.95 | 0 | 180 | 0 | 3500
-@@ -35,7 +43,7 @@
+@@ -35,7 +43,7 @@ flex | 0x51cce27b | 0x008efd09 | 0x51cce27b | 0x4f479051 | 1.20 | 0 | 180 | 0 |
  pose | 0x65d46c10 | 0x32a9e14b | 0x65d46c10 | 0xd593a781 | 1.00 | 0 | 0 | 0 | 3400
  staredown | 0x2534f4cb | 0x1007524d | 0x2534f4cb | 0x6b8f2977 | 1.00 | 0 | 180 | 0 | 4500
  flip off | 0x65d46c10 | 0xaaa8d181 | 0x65d46c10 | 0xd174fc16 | 1.40 | 0 | 180 | 0 | 3400
@@ -264,7 +270,7 @@ diff -ruN a/pairedanim.go b/pairedanim.go
  thumbs up | 0x2534f4cb | 0x8c471d5b | 0x2534f4cb | 0x8c471d5b | 1.40 | 0 | 180 | 0 | 1700
  peace sign | 0x2534f4cb | 0x6cf52f91 | 0x2534f4cb | 0x6cf52f91 | 1.40 | 0 | 180 | 0 | 1700
  heart hands | 0x2534f4cb | 0xc19a24e5 | 0x2534f4cb | 0xc19a24e5 | 1.40 | 0 | 180 | 0 | 1700
-@@ -65,6 +73,41 @@
+@@ -65,6 +73,41 @@ hand something over | mp_common | givetake1_a | mp_common | givetake1_b | 1.0 |
  headbutt | melee@unarmed@streamed_variations | plyr_takedown_front_headbutt | melee@unarmed@streamed_variations | victim_takedown_front_headbutt | 1.0 | 0 | 180 | 0 | 0
  slap | melee@unarmed@streamed_variations | plyr_takedown_front_slap | melee@unarmed@streamed_variations | victim_takedown_front_slap | 1.0 | 0 | 180 | 0 | 0`
  
@@ -306,7 +312,7 @@ diff -ruN a/pairedanim.go b/pairedanim.go
  type pairedAnim struct {
  	Name           string
  	DictA, ClipA   string
-@@ -72,6 +115,9 @@
+@@ -72,6 +115,9 @@ type pairedAnim struct {
  	Fwd, Side, Hdg float64
  	Loop           bool
  	Ms             int
@@ -316,7 +322,7 @@ diff -ruN a/pairedanim.go b/pairedanim.go
  }
  
  var (
-@@ -105,6 +151,9 @@
+@@ -105,6 +151,9 @@ func pairedAnims() []pairedAnim {
  			return d
  		}
  		a := pairedAnim{Name: strings.ToLower(f[0]), DictA: f[1], ClipA: f[2], DictB: f[3], ClipB: f[4], Fwd: num(5, 1), Side: num(6, 0), Hdg: num(7, 180), Loop: num(8, 0) != 0, Ms: int(num(9, 0))}
@@ -326,7 +332,7 @@ diff -ruN a/pairedanim.go b/pairedanim.go
  		if a.DictB == "" {
  			a.DictB = a.DictA
  		}
-@@ -128,13 +177,19 @@
+@@ -128,13 +177,19 @@ func animHash(s string) uint32 {
  func pairedAvailable() []pairedAnim {
  	all := pairedAnims()
  	paMu.Lock()
@@ -348,7 +354,7 @@ diff -ruN a/pairedanim.go b/pairedanim.go
  		var hs []string
  		seen := map[uint32]bool{}
  		for _, a := range all {
-@@ -167,8 +222,8 @@
+@@ -167,8 +222,8 @@ func onAnimDicts(line []byte) {
  	var r struct {
  		Have []uint32 `json:"have"`
  	}
@@ -359,7 +365,7 @@ diff -ruN a/pairedanim.go b/pairedanim.go
  	}
  	paMu.Lock()
  	for _, h := range r.Have {
-@@ -178,16 +233,7 @@
+@@ -178,16 +233,7 @@ func onAnimDicts(line []byte) {
  	paKnown = true
  	paMu.Unlock()
  	// the AI is offered only the ones this game has
@@ -377,7 +383,7 @@ diff -ruN a/pairedanim.go b/pairedanim.go
  	if first {
  		var names []string
  		for _, a := range pairedAvailable() {
-@@ -208,22 +254,47 @@
+@@ -208,22 +254,47 @@ func pairedNames() string {
  func findPaired(name string) (pairedAnim, bool) {
  	name = strings.ToLower(strings.TrimSpace(name))
  	av := pairedAvailable()
@@ -402,14 +408,14 @@ diff -ruN a/pairedanim.go b/pairedanim.go
 +					return a, true
 +				}
 +			}
- 		}
- 	}
++		}
++	}
 +	best := -1
 +	for i, a := range av {
 +		if name != "" && (strings.Contains(a.Name, name) || strings.Contains(name, a.Name)) && (best < 0 || len(a.Name) > len(av[best].Name)) {
 +			best = i
-+		}
-+	}
+ 		}
+ 	}
 +	if best >= 0 {
 +		return av[best], true
 +	}
@@ -428,7 +434,7 @@ diff -ruN a/pairedanim.go b/pairedanim.go
  	loop := "0"
  	if a.Loop {
  		loop = "1"
-@@ -231,8 +302,9 @@
+@@ -231,8 +302,9 @@ func playPaired(a pairedAnim, anchor, mover string) error {
  	sendCmd("PAIR", req, anchor, mover,
  		strconv.FormatUint(uint64(animHash(a.DictB)), 10), strconv.FormatUint(uint64(animHash(a.ClipB)), 10),
  		strconv.FormatUint(uint64(animHash(a.DictA)), 10), strconv.FormatUint(uint64(animHash(a.ClipA)), 10),
@@ -440,7 +446,7 @@ diff -ruN a/pairedanim.go b/pairedanim.go
  	if err != nil {
  		return err
  	}
-@@ -256,12 +328,20 @@
+@@ -256,12 +328,20 @@ func pairedActions() []*ActionDef {
  			run: func(s *Snapshot, n NPC, prm map[string]string) string {
  				a, ok := findPaired(prm["anim"])
  				me, here := s.ped(n.ID)
@@ -465,7 +471,7 @@ diff -ruN a/pairedanim.go b/pairedanim.go
  				}
  				return n.Name + ": " + a.Name
  			}},
-@@ -282,6 +362,12 @@
+@@ -282,6 +362,12 @@ func pairedActions() []*ActionDef {
  				if dx, dy := me.X-t.X, me.Y-t.Y; dx*dx+dy*dy > 16 {
  					return ""
  				}
@@ -478,7 +484,7 @@ diff -ruN a/pairedanim.go b/pairedanim.go
  				if err := playPaired(a, t.ID, n.ID); err != nil {
  					docWrite("paired", a.Name+" failed: "+err.Error())
  					return ""
-@@ -385,3 +471,112 @@
+@@ -385,3 +471,112 @@ func webPairedCatalog(mux *http.ServeMux) {
  		ok(w, map[string]any{"paired_anims": C().PairedAnims, "count": len(pairedAnims())})
  	})
  }
@@ -591,10 +597,11 @@ diff -ruN a/pairedanim.go b/pairedanim.go
 +	}
 +	return 2
 +}
-diff -ruN a/pairedcatalog_test.go b/pairedcatalog_test.go
+diff --git a/companion/pairedcatalog_test.go b/companion/pairedcatalog_test.go
+index c7efb8e..6fd42a9 100644
 --- a/companion/pairedcatalog_test.go
 +++ b/companion/pairedcatalog_test.go
-@@ -8,10 +8,10 @@
+@@ -8,10 +8,10 @@ import (
  func TestPairedCatalog(t *testing.T) {
  	updateConfig(func(c *Config) { c.PairedAnims = defaultPairedAnims })
  	l := pairedAnims()
