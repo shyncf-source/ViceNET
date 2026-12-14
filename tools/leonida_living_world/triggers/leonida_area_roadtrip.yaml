@@ -1,0 +1,13 @@
+name: leonida_area_roadtrip
+description: Companions comment when crossing into another town or city in Leonida.
+eventCriteria:
+  eventType: area_change
+response:
+  type: npc_dialogue
+  content: "*You and {{ player.name }} just arrived in {{ event.to }} after leaving {{ event.from }}.*"
+  targetScope: followers
+audience: followers
+enabled: true
+probability: 0.65
+cooldownSeconds: 240
+priority: 2

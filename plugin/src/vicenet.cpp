@@ -28,7 +28,7 @@ extern "C" void* memset(void* d, int c, size_t n) {
     return r;
 }
 
-#define VN_VERSION "2.1.20"
+#define VN_VERSION "2.1.25"
 
 namespace {
 
@@ -795,6 +795,7 @@ struct Companion { Entity ped; uint64_t vzSince = 0; bool guard = false; uint32_
     uint64_t breakUntil = 0, doorAt = 0;
     bool navFar = false; float bestD = 0; uint64_t progAt = 0, warpAt = 0;
     Entity foe; uint64_t foeAt = 0;
+    Entity boat;  // (2.1.21) standing on your boat (attached to it): there was no free seat for them
     float goodD = 0; uint64_t goodAt = 0;  // (2.1.10) the closest they've got lately, and when  // (2.1.8) who they were set on, and when (retargeting in a fight)
     bool rt = false; uint32_t rtSeq = 0, rtSent = 0; uint64_t rtSince = 0, rtAt = 0, rtProg = 0; float rtBest = 0; int rtSkips = 0; };  // (2.1.7) retracing your path  // (2.0.75) route planner when far; progress; catch-up  // (2.0.72) broke off a fight to stay with you; walking to their car door  // (2.0.69) crouch, cover, vault, levels  // (2.0.68) caught on something: routed around it
 Companion g_comp[8];
@@ -1068,6 +1069,7 @@ void releaseComp(const Entity& p) {
     Companion* c = findComp(p);
     if (!c) return;
     if (ENTITY::DOES_ENTITY_EXIST(p)) {
+        if (c->boat.valid() && ENTITY::IS_ENTITY_ATTACHED(p)) ENTITY::DETACH_ENTITY(p, TRUE, TRUE);  // (2.1.21)
         PED::REMOVE_PED_FROM_GROUP(p);
         if (c->guard) {
             PED::SET_PED_COMBAT_ATTRIBUTES(p, CF_ALWAYS_FIGHT, FALSE);
@@ -1255,6 +1257,15 @@ void maintainComps() {
         c.footOk = false;  // (2.0.59) set again below only when they're simply walking with you
         bool inCombat = PED::IS_PED_IN_COMBAT(c.ped, Entity{}) != FALSE;
         bool pedInVeh = PED::IS_PED_IN_ANY_VEHICLE(c.ped, FALSE, FALSE, FALSE) != FALSE;
+        // (2.1.21) standing on your boat: they stay put (nothing else moves them) while you're aboard it; you off
+        // it (or in another vehicle), and they're let go where they stand, on the deck or the dock beside it
+        if (c.boat.valid()) {
+            if (veh.valid() && veh == c.boat && ENTITY::DOES_ENTITY_EXIST(c.boat) && !pedInVeh) { ++slot; continue; }
+            if (ENTITY::IS_ENTITY_ATTACHED(c.ped)) ENTITY::DETACH_ENTITY(c.ped, TRUE, TRUE);
+            c.boat = Entity{};
+            c.movedAt = nowMs(); c.px = mc.x; c.py = mc.y; c.navFar = false; c.bestD = 0; c.unstuckUntil = 0;
+            logLine("ViceNet: a companion who rode standing on your boat was let go");
+        }
         // (2.0.72) you've left the fight (you aren't in one any more, and you're 40 m off or getting away in a car):
         // they break off and come with you instead of fighting on where it happened. 12 s without reacting to the
         // threats around them (or the combat AI pulls them straight back in), then their own reactions again.
@@ -1456,6 +1467,33 @@ void maintainComps() {
             // dock or the water doesn't work for them. Once you're aboard (in any seat) they're put straight into a
             // free seat, wherever they are.
             int vcls = nativeOk(N_VEH_CLASS_E) ? vh::invoke<int>(N_VEH_CLASS_E, veh) : -1;
+            // (2.1.21) a boat with no seat left for them: wherever they are (on the dock, far behind, in the water),
+            // they're brought aboard and ride standing on the deck - near you, between you and the middle of the
+            // boat, each a little further along - held there (attached to the boat) until you get off
+            if (seat < 0 && vcls == 14) {
+                bool meAboard = false;
+                for (int s2 = -1; s2 < 8 && !meAboard; ++s2) meAboard = vh::invoke<Entity>(N_SEAT_PED, veh, s2) == me;
+                if (meAboard && ENTITY::GET_ENTITY_SPEED(veh) < 25.f) {
+                    int k = 0;
+                    for (auto& o : g_comp) if (&o != &c && o.ped.valid() && o.boat == veh) ++k;
+                    Vector3 vp = ENTITY::GET_ENTITY_COORDS(veh, FALSE);
+                    float hd = ENTITY::GET_ENTITY_HEADING(veh);
+                    float fx = -fsin(hd), fy = fsin(hd + 1.5707963f);  // forward
+                    float rx = fy, ry = -fx;                            // right
+                    float dx = mc.x - vp.x, dy = mc.y - vp.y;
+                    float lx = dx * rx + dy * ry, ly = dx * fx + dy * fy, lz = mc.z - vp.z;  // you, in the boat's frame
+                    float oy = ly > 0.4f ? ly - 1.1f - 0.7f * (k / 2) : ly + 1.1f + 0.7f * (k / 2);  // toward the middle
+                    float ox = (k % 2 == 0 ? 0.55f : -0.55f);
+                    if (lx > 0.3f) ox -= 0.3f; else if (lx < -0.3f) ox += 0.3f;
+                    TASK::CLEAR_PED_TASKS(c.ped, FALSE, FALSE);
+                    markWarped(c.ped);
+                    ENTITY::ATTACH_ENTITY_TO_ENTITY(c.ped, veh, 0, Vector3{ox, oy, lz}, Vector3{0.f, 0.f, 0.f}, FALSE, FALSE, FALSE, TRUE, 2);
+                    c.boat = veh;
+                    joinGroupNow(c.ped);
+                    logLine("ViceNet: no seat left on your boat: a companion rides standing on deck");
+                }
+                ++slot; continue;
+            }
             if (seat >= 0 && (vcls == 14 || vcls == 15 || vcls == 16) && nativeOk(N_INTO_VEH)) {
                 bool meAboard = false;
                 for (int s2 = -1; s2 < 8 && !meAboard; ++s2) meAboard = vh::invoke<Entity>(N_SEAT_PED, veh, s2) == me;

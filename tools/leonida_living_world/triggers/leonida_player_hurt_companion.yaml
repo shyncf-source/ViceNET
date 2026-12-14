@@ -1,0 +1,13 @@
+name: leonida_player_hurt_companion
+description: Companions check on the player when they take a hit.
+eventCriteria:
+  eventType: player_hurt
+response:
+  type: npc_dialogue
+  content: "*{{ player.name }} just took a hard hit right next to you.*"
+  targetScope: followers
+audience: followers
+enabled: true
+probability: 0.45
+cooldownSeconds: 60
+priority: 2

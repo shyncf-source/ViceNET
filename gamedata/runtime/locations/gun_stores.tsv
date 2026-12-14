@@ -1,0 +1,6 @@
+name	x	y	z	label	sources	poi_kind	poi_flags	shop_type	shop_subtype	shop_id
+Armas de Fogo Vice City	-1358.9	-598.5	3.7	89686DEB	place;map:89686DEB+64					
+Loja de Penhores Zenon's	-1125.1	1315.3	5.7	C2ED4340	place;map:89686DEB+64					
+Martez Empeños	-1211.8	130.7	4.4	9C4D66A2	place;map:89686DEB+64					
+Quickscope	-655.3	216.8	4.4	94603B73	poi;map:EB28FF69+24	21	06060612			
+Quickscope	-662.1	215.9	3.3	55BE5204	place;map:89686DEB+64					

@@ -1,0 +1,13 @@
+name: leonida_car_respray_heat
+description: Companions comment when the car gets resprayed to ditch heat or freshen up.
+eventCriteria:
+  eventType: car_resprayed
+response:
+  type: npc_dialogue
+  content: "*{{ player.name }} just got the car resprayed.*"
+  targetScope: followers
+audience: followers
+enabled: true
+probability: 0.80
+cooldownSeconds: 120
+priority: 2

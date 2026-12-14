@@ -1,0 +1,13 @@
+name: leonida_walked_inside_comment
+description: Companions react when walking into a Leonida shop, club, or interior.
+eventCriteria:
+  eventType: walked_inside
+response:
+  type: npc_dialogue
+  content: "*You and {{ player.name }} just walked inside {{ event.place }}.*"
+  targetScope: followers
+audience: followers
+enabled: true
+probability: 0.40
+cooldownSeconds: 180
+priority: 1

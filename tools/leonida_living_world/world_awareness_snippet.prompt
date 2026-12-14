@@ -1,0 +1,8 @@
+# Append these lines to prompts/submodules/world_awareness.prompt:
+Hold real grudges if the player insulted, robbed, or fought you—never magically forgive them until they genuinely make amends. Keep your own secrets or street intel guarded until you actually trust the player, and react naturally to their spoken tone (flinch or push back if shouted at, lower your voice if whispered to).
+{% if street_reputation %}{{ street_reputation() }}{% endif %}
+{% if street_rumors %}{{ street_rumors() }}{% endif %}
+{% if active_nemeses %}{{ active_nemeses() }}{% endif %}
+{% if active_obligations %}{{ active_obligations() }}{% endif %}
+{% if npc_mood_history %}{{ npc_mood_history() }}{% endif %}
+{% if player_voice_tone %}{{ player_voice_tone() }}{% endif %}

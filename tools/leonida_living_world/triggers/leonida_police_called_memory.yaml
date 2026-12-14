@@ -1,0 +1,14 @@
+name: leonida_police_called_memory
+description: Creates a lasting local memory whenever someone calls VCPD on the player.
+eventCriteria:
+  eventType: police_called
+response:
+  type: persistent_generic
+  content: "Someone called VCPD on {{ player.name }} here: {{ event.text }}"
+  targetScope: nearby
+  nearbyRadius: 25
+audience: nearby_npcs
+enabled: true
+probability: 1.0
+cooldownSeconds: 60
+priority: 2

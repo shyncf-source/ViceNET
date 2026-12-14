@@ -1,0 +1,25 @@
+name	x	y	z	label	sources	poi_kind	poi_flags	shop_type	shop_subtype	shop_id
+Alpha Sports - Areias Poentes	-154.3	3953.7	5.8	D675A6D4	poi;map:69F52D9E+24	21	04040400			
+Alpha Sports - Centro	-666.2	-282.0	52.8	44F2DBF4	poi;map:69F52D9E+24	21	04040400			
+Alpha Sports - Ocean Beach	1719.3	-145.9	4.0	47056B70	shop;map:47056B70+24			sporting_goods	5A9B57FB	ADB01ED5
+Alpha Sports - Ocean Beach	1726.8	1181.9	5.0	8DEEE3CD	poi;shop;map:47056B70+24	21	04040400	sporting_goods	5A9B57FB	5C6BDA30
+Alpha Sports - Ocean Beach	1815.8	1315.2	3.9	3AD2838C	poi;shop;map:47056B70+24,DBDEFD6C+32	21	04040400	sporting_goods	5A9B57FB	665839AE
+Callus - Areias Poentes	-234.4	4036.8	86.3	654E08FC	poi;map:B57115FE+24	21	04040400			
+Callus - Capri	-6934.5	326.4	12.2	DC29A165	poi;map:B57115FE+24,D3B919D6+32	21	04040400			
+Callus - Distrito Decor	-211.5	2243.6	3.2	5A44B773	poi;map:B57115FE+24	21	04040400			
+Callus - Ocean Beach	1438.1	1291.7	3.2	B6EF722F	poi;map:B57115FE+24	21	04040400			
+Callus - Ocean Beach	1765.4	634.9	4.1	5D59D165	poi;map:B57115FE+24,D3B919D6+32	21	04040400			
+Endzone - Centro	-167.5	-99.7	4.6	D6E5C34F	poi;map:69F52D9E+24	21	04040400			
+Endzone - Ocean Beach	1731.7	434.2	3.4	02D33CB6	poi;map:69F52D9E+24	21	04040400			
+Endzone - Washington Beach	1879.6	1370.0	4.2	F3608310	poi;map:69F52D9E+24	21	04040400			
+Eris	-214.6	397.0	11.8	DBDEFD6C	map:DBDEFD6C+32					
+Podium Sports - Areias Poentes	-279.7	3962.7	5.6	494C50E9	poi;map:B57115FE+24	21	04040400			
+Podium Sports - Centro	-315.1	117.4	8.4	E4FBBC5B	poi;map:B57115FE+24	21	04040400			
+Podium Sports - Lado Sul	-1737.5	-2416.9	10.4	5DA8564D	poi;map:B57115FE+24	21	04040400			
+Podium Sports - Ocean Beach	1454.6	1294.1	3.2	3DA37F9D	poi;map:B57115FE+24	21	04040400			
+Podium Sports - Ocean Beach	1620.0	213.6	9.0	DA93B199	poi;map:B57115FE+24	21	04040400			
+Podium Sports - Tequesta	-912.1	-997.2	2.7	2806B5E2	poi;map:B57115FE+24	21	04040400			
+WHS - Centro	-316.7	243.3	8.4	D3B919D6	poi;map:B57115FE+24	21	04040400			
+WHS - Centro	-564.8	-64.9	3.1	01B23334	poi;map:B57115FE+24,D3B919D6+32	21	04040400			
+WHS - Little Cuba	-1185.9	57.7	1.0	1C4D0DC9	poi;map:B57115FE+24,D3B919D6+32	21	04040400			
+WHS - Ocean Beach	1572.5	1224.9	3.6	9B4670BE	poi;map:B57115FE+24,D3B919D6+32	21	04040400			

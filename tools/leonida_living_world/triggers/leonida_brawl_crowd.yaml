@@ -1,0 +1,14 @@
+name: leonida_brawl_crowd
+description: Nearby pedestrians react when a street fight breaks out.
+eventCriteria:
+  eventType: fight
+response:
+  type: npc_dialogue
+  content: "*A street fight just broke out right in front of you: {{ event.text }}*"
+  targetScope: nearby
+  nearbyRadius: 18
+audience: nearby_npcs
+enabled: true
+probability: 0.50
+cooldownSeconds: 75
+priority: 2

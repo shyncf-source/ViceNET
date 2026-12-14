@@ -1,0 +1,14 @@
+name: leonida_weather_shift
+description: Nearby locals occasionally remark when Leonida's weather shifts.
+eventCriteria:
+  eventType: weather_change
+response:
+  type: npc_dialogue
+  content: "*The weather just shifted from {{ event.from }} to {{ event.to }}.*"
+  targetScope: nearby
+  nearbyRadius: 15
+audience: nearby_npcs
+enabled: true
+probability: 0.30
+cooldownSeconds: 300
+priority: 1

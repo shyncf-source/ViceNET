@@ -1,0 +1,15 @@
+# Leonida Living World trigger (SkyrimNet format)
+name: leonida_explosion_panic
+description: Nearby locals react aloud when an explosion shakes the area.
+eventCriteria:
+  eventType: explosion
+response:
+  type: npc_dialogue
+  content: "*A loud explosion just went off nearby!*"
+  targetScope: nearby
+  nearbyRadius: 30
+audience: nearby_npcs
+enabled: true
+probability: 0.65
+cooldownSeconds: 60
+priority: 3

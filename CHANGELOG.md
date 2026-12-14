@@ -1,6 +1,10 @@
 # ViceNet changelog
 
-## Next
+## Unreleased
+
+- `POST /api/v1/dialogue` takes `"remember": false`: the line is said (or shown) but left out of the dialogue log and
+  the speaker's and listener's histories. Mods can play moans and other sounds without pushing real conversation out
+  of the 60-line history. Without it, nothing changes.
 
 **Two-person animations that play, meet and end properly**
 - **They ended as they began:** the animation block had the duration and flags at the wrong offsets, so the game read a duration of 0. The layout is corrected.
@@ -11,6 +15,87 @@
 - **The AI sees the list of animations.** It never reached the prompt, so it nearly always picked "kiss".
 - **An animation that didn't play isn't noted as done,** and the first minute after loading no longer drops them silently.
 - **Adults only, checked on both people right before it plays.** If it can't be shown, it doesn't play.
+
+## 2.1.25 - mod APIs from #7 merged in
+
+Everything from 2.1.21 to 2.1.24 plus the two mod APIs merged on GitHub in #7:
+
+**Paired animations for mods: `POST /api/v1/animations/paired`**
+- Mods can have any two people, NPCs or the player, play a two-person animation with their own dictionaries and
+  clips. It uses the same lining-up and playback as PairedAnimWithPlayer / PairedAnimWithPerson.
+- The animations don't go into the Settings list, so the AI doesn't get them as gestures.
+- `maxApart` refuses two people too far apart; `POST /api/v1/animations/paired/stop` stops it.
+- For Hot-CofVIeNet's scenes between two NPCs. API.md has the details.
+
+**Status tags for mods: `POST /api/v1/actors/{id}/status`**
+- A mod can keep a few words on a person ("topless", "in a scene with Jason, playful").
+- They show after that person's line in everyone's nearby list, and in their own prompt as "Right now: ...".
+- One short, always-current line instead of events that pile up. Empty text removes it; `ttlMs` lets it run out.
+
+Not tested in the game yet.
+
+## 2.1.24 - NPCs stop dwelling on old memories
+
+Your log from tonight (Wanda's prompts) showed why NPCs kept circling back to old events: every single prompt carried the same long "what you've been up to" summary from two hours earlier (the Harrelson Building, the sidewalk), and the memory search kept pulling the same old memories line after line. Nearby NPCs were also being handed their own "I thought:" notes from a minute ago, which fed loops like the Rebla-in-the-rain and follower-count talk.
+
+- Memory retrieval: a memory that already came up in the last 20 minutes is ranked much lower unless it closely matches what's being said now, so the same event doesn't resurface every line.
+- An NPC's own "I thought:" notes from the last 15 minutes are no longer fed back to them as memories.
+- "What you've been up to" now covers the last 6 hours (was 12), at most 2 entries, each cut to 200 characters, and is labelled as background: NPCs know what you've been doing together but are told not to retell it or steer back to it.
+- New prompt rule: stay in the present; once an earlier event has been brought up in the last few lines, drop it unless you ask about it.
+- The "Memories that come to mind" section now tells NPCs to use a memory only if it fits what's being said right now.
+- Prompt files you haven't edited update automatically; edited ones keep your text.
+
+## 2.1.23
+
+**Game Assets > Clothing**
+- A new Clothing tab lists all 4,859 clothing pieces in the game. Each one has:
+  - its id (the 8 hex digits Hot-CofVIe's menu shows)
+  - its category (T-shirts & shirts, shoes, hats & caps…)
+  - its name and style, plus the Brazilian Portuguese name and style
+- You can pick a category or search any word: an id, a name, a color, or a Portuguese word.
+- The lists ship with ViceNet in `gamedata\runtime\items`: `clothing.tsv`, and Hot-CofVIeNet's `clothing_names.tsv`.
+- All 4,813 pieces named in `clothing_names.tsv` are in `clothing.tsv`, with the same names.
+- A `clothing_names.tsv` you keep next to ViceNet.exe (names you gave pieces at http://127.0.0.1:5140/clothing) is read last. Its names are shown as each piece's menu name, and a piece only it has is added.
+- Six categories have no name in the game's data. They show as "Other (category <id>)".
+
+## 2.1.22
+
+**Every mod using the API is on the Plugin Hub**
+- **The problem:** the Plugin Hub only listed ViceNet's own packs. A mod like PandaMart, which adds its actions through the API without registering itself, showed up only as `api:PandaMartViceNet` tags on the Actions page. Registered mods weren't shown anywhere, and were forgotten when ViceNet restarted.
+- **Now there's a "Mods using the ViceNet API" section under the packs.** It lists every outside mod that registered itself or added actions, triggers, prompt values or event types under its name. Each card shows:
+  - its version, author and description (when it gave them)
+  - connected or not
+  - when it was last heard from and first seen
+  - how many actions (and how many are on), triggers, prompt values and event types it added, with the full list under "What it added"
+  - a switch that turns all its actions and triggers on or off at once
+- Mods are remembered in `mods.json`, so one that isn't running stays listed as not connected instead of vanishing.
+- ViceNet's own Plugin Hub packs aren't repeated in this list.
+
+Tested on the dashboard here, with a mod that only added an action and a mod that registered itself. Both showed up, and the switch turned the action off.
+
+## 2.1.21
+
+**Companions on a boat with no seat left for them**
+- They used to stay behind on the dock or in the water. Now, once you're aboard a boat that has no free seat for someone, they're brought aboard wherever they are: on the dock, far behind, or in the water.
+- They ride standing on deck, near you, a little toward the middle of the boat, side by side when there are more of them. They're held to the boat so they don't fall off at speed.
+- When you get off (or into another vehicle), they're let go where they stand and follow you as usual.
+- Companions who do have a seat still get put in it, as before.
+- Not tested in the game: where "on deck" lands depends on the boat's shape. On a very small boat they may stand partly in the hull or over the water at the back. Tell me which boat if so.
+
+**RageMC's PR #5: Leonida Living World, merged and wired in**
+- **Its 15 triggers are added to your triggers once**: companions checking on you when you're hurt, gas-stop and respray banter, comments on walking inside, relief after losing the cops, a chase bond written into companions' bios, police calls and robberies remembered, and witnesses' inner thoughts.
+  - Six start off, each with the reason in its description, and you can switch them on on the Triggers page:
+    - Town, district and weather comments: ViceNet's own Area and Weather reactions already do these, so you'd hear two.
+    - Bystanders at fights and explosions: ViceNet's own witness reactions already do these.
+    - The brawl-rivalry bio: a fight's target can be one of your companions, and it would write a grudge against you into their bio.
+  - All 15 load: their event types and fields all exist in ViceNet.
+- **Its script runs when you turn it on (Triggers page, off by default).** ViceNet starts it with uv and its own Python, downloaded the first time.
+  - It includes the drama director (texts from contacts in quiet stretches), the nemesis system (threat texts and visits), street rumors and reputation, "take me to…" voice GPS, and your voice's loudness from the microphone (volume only, nothing recorded).
+  - One change: a fight with one of your companions never makes them a nemesis.
+  - I ran it here against ViceNet: it registers, connects to the event stream, indexes the GPS locations and sets its prompt values.
+- **Its prompt lines are now in the world-awareness prompt.** They're guarded, so they only appear while the script runs: grudges, rumors, reputation, nemeses, promises, moods, voice tone.
+  - The PR's snippet wrote them as function calls (`street_rumors()`), which errors in ViceNet's templates once the values exist. Here they're plain values.
+- `tools/leonida_living_world` is kept exactly as in the PR.
 
 ## 2.1.20
 

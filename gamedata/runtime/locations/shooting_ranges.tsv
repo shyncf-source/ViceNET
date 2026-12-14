@@ -1,0 +1,3 @@
+name	x	y	z	label	sources	poi_kind	poi_flags	shop_type	shop_subtype	shop_id
+Estande de Tiro Griffin	-2320.4	1240.5	15.4	0AE92ECD	poi;map:B57115FE+24	21	04040400			
+Rancho e Estande de Tiro Rodgers	-5967.8	4544.6	11.2	B6145E61	poi;map:B57115FE+24,CC3D67F4+336	21	04040400			

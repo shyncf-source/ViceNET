@@ -1,0 +1,13 @@
+name: leonida_wanted_lost_relief
+description: Companions react with relief or adrenaline after shaking off the police.
+eventCriteria:
+  eventType: wanted_lost
+response:
+  type: npc_dialogue
+  content: "*You and {{ player.name }} just shook off a {{ event.stars }}-star police chase.*"
+  targetScope: followers
+audience: followers
+enabled: true
+probability: 0.85
+cooldownSeconds: 120
+priority: 2

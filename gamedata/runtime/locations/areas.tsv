@@ -1,0 +1,144 @@
+name	x	y	z	label	sources	poi_kind	poi_flags	shop_type	shop_subtype	shop_id
+Ambrosia	-2677.4	3248.9	14.0	E5A6D40C	poi;map:B5191682+336bb	18	05050512			
+Areias Poentes	-293.0	3651.2	9.1	63809753	poi;map:C6B06619+24	18	05050512			
+Aterro	-2427.4	1793.5	28.6	29FFA7A0	poi;map:90BB8F51+24	18	0A0A0A02			
+Balsero	-2863.7	780.9	4.9	D8BB47DF	poi	18	05050512			
+Big Pine	-4700.0	-2460.5	2.2	ABA2F237	poi;map:ED11F1E5+24	18	05050512			
+CBH - Rota 2	-3133.8	-3431.6	9.2	1D4B5FA2	poi;map:90BB8F51+24	18	0A0A0A02			
+Campo de golfe Leaf Links	763.9	2308.8	8.5	51002680	poi	18	05050500			
+Campo de golfe Monte Hailes	-1137.4	5274.2	35.0	7D5DBFF4	poi	18	05050503			
+Capri	-4377.8	-1893.2	22.7	10BB0886	map:84A80D87+96					
+Capri	-6477.0	489.9	9.6	0112749F	poi;map:C6B06619+24	18	05050512			
+Center	-1585.4	-167.4	16.7	31F4AE82	map:31F4AE82+96					
+Center	-2146.2	-776.7	18.1	31F4AE82	map:31F4AE82+96					
+Central	-2208.1	149.9	15.1	9A82F920	map:31F4AE82+96					
+Centro	36.3	134.9	4.1	CB58092B	poi	18	05050512			
+Circuito Rallycross	-6952.4	2089.7	20.2	12C461AD	poi;map:90BB8F51+24	18	0A0A0A02			
+Circuito básico	-6746.5	2183.1	20.2	6CD1FE6E	poi;map:90BB8F51+24	18	0A0A0A02			
+Circuito completo	-6746.5	2181.2	20.2	8497ADF9	poi;map:90BB8F51+24	18	0A0A0A02			
+Circuito curto	-6746.6	2181.3	20.2	E0E6E696	poi;map:90BB8F51+24	18	0A0A0A02			
+Circuito de derrapagem	-3932.3	5036.3	16.3	63411B5D	poi;map:90BB8F51+24	18	0A0A0A02			
+Circuito do pântano	-5472.2	-1564.9	29.7	4D136C41	poi;map:90BB8F51+24	18	0A0A0A02			
+Circuito intermediário	-6747.0	2181.5	20.2	D228C91A	poi;map:90BB8F51+24	18	0A0A0A02			
+Circuito longo	-6745.7	2182.7	20.2	3B901BEB	poi;map:90BB8F51+24	18	0A0A0A02			
+Circuito reverso básico	-6745.7	2182.7	20.2	B4B70E3F	poi;map:90BB8F51+24	18	0A0A0A02			
+Circuito reverso completo	-6745.7	2182.7	20.2	7A0C18EA	poi;map:90BB8F51+24	18	0A0A0A02			
+Circuito reverso curto	-6745.7	2182.7	20.2	D77653BD	poi;map:90BB8F51+24	18	0A0A0A02			
+Circuito reverso intermediário	-6745.7	2182.7	20.2	89223716	poi;map:90BB8F51+24	18	0A0A0A02			
+Circuito reverso longo	-6745.7	2182.7	20.2	A5D8F07B	poi;map:90BB8F51+24	18	0A0A0A02			
+Confira o evento de carros	-510.7	1353.9	3.0	32A92202	poi	18	06060600			
+Conflito no lamaçal	-4115.2	4358.0	66.0	2933AD1B	poi;map:F9A64E09+24	18	0A0A0A02			
+Confronto em forma de 8	-3825.5	4991.8	18.2	70FB36D1	poi;map:90BB8F51+24	18	0A0A0A02			
+Corrida da autoestrada	-2017.6	284.4	2.0	2C20F3E9	poi;map:F9A64E09+24	18	0A0A0A02			
+Corrida de Little Cuba	-1246.1	374.1	1.0	84E42572	poi;map:F9A64E09+24	18	0A0A0A02			
+Corrida de Rialto	1996.9	1543.8	5.7	DA4F7892	poi;map:F9A64E09+24	18	0A0A0A02			
+Corrida do cânion vermelho	-6049.3	4657.9	14.2	40269E2D	poi;map:90BB8F51+24	18	0A0A0A02			
+Corrida no Aeroporto	-1685.3	-608.6	2.0	D98ECEC6	poi;map:F9A64E09+24	18	0A0A0A02			
+Corridas - Virando PG	-6729.6	2339.7	17.6	DA361677	poi;map:ED11F1E5+24	18	05050512			
+Corridas de demolição	-2897.8	4820.3	23.3	73E22A37	poi;map:ED11F1E5+24	18	05050512			
+Corridas de eliminação	-3193.0	-3481.8	5.7	1B03AFDE	poi;map:814F47AF+336,ED11F1E5+24	18	05050512			
+Corridas de pista de terra	-4043.1	4690.2	32.9	F13DBBB8	poi;map:C6B06619+24	18	05050512			
+Corridas de pista oval	-3924.5	4988.3	18.5	534DE859	poi;map:C6B06619+24	18	05050502			
+Corridas de supercarro	-6842.0	2203.1	18.7	C36784C5	poi;map:ED11F1E5+24	18	05050512			
+Corridas de supermoto	-6809.7	2244.6	18.6	B0205E37	poi;map:ED11F1E5+24	18	05050512			
+Dalton Island	1771.8	-887.5	4.5	AF48437D	poi	18	05050512			
+Desafio da pista	-2971.0	4668.6	23.8	6FFF74B8	poi	18	05050500			
+Desafio da pista	-6725.2	2209.0	17.6	47138630	poi	18	05050510			
+Desafio de ciclismo	-3292.3	6427.2	345.0	EE369C24	poi	18	05050510			
+Desafio de pista de terra	-4242.3	4356.0	59.4	ED11F1E5	poi;map:ED11F1E5+24	18	05050513			
+Desafio de via de arrancada	-6698.2	2773.4	13.6	CFFA0472	poi	18	05050510			
+Desafio do circuito	-3086.5	-3365.1	3.3	FBC2FC24	poi	18	05050510			
+Disparada no lodo	-4121.0	4473.7	56.0	7775C99E	poi;map:F9A64E09+24	18	0A0A0A02			
+Disputa aterrada	-4116.1	4476.9	56.7	F9A64E09	poi;map:F9A64E09+24	18	0A0A0A02			
+Draper Island	-7412.7	5068.4	6.3	AA003741	poi;map:C6B06619+24	18	05050512			
+Encosta da montanha	-3137.5	6953.7	141.5	87F8C287	poi;map:90BB8F51+24	18	0A0A0A02			
+Estádio Manatees	-1545.3	-209.5	21.9	E5DC6721	map:84A80D87+96					
+Forma de 8	-3021.3	4713.1	23.2	90BB8F51	poi;map:90BB8F51+24	18	0A0A0A00			
+Ganhe dinheiro no Circuito Boone	-3133.0	-3430.2	9.1	1E90622C	poi;map:90BB8F51+24	18	0A0A0A02			
+Gellhorn	-1540.5	1195.4	19.7	327F87FA	map:31F4AE82+96					
+Gloriana Key	672.5	-1838.8	2.1	87DB2458	poi;map:ED11F1E5+24	18	05050512			
+Grayson	-5766.7	6596.1	15.5	DB708E85	poi;map:ED11F1E5+24	18	05050512			
+Grayson	-7309.1	4865.8	8.0	E5D9EFE4	map:84A80D87+96					
+Griffin - Estande curvado - Desafio avançado	-2333.2	1330.0	6.6	EF6A41AD	poi	18	04040400			
+Griffin - Estande curvado - Desafio iniciante	-2333.2	1330.0	6.6	AAC6B747	poi	18	04040400			
+Griffin - Estande curvado - Desafio intermediário	-2333.2	1330.0	6.6	47D13515	poi	18	04040400			
+Griffin - Estande cíclico - Desafio avançado	-2354.4	1341.7	6.6	44A819E4	poi	18	04040400			
+Griffin - Estande cíclico - Desafio iniciante	-2354.4	1341.7	6.6	C9FF9C99	poi;map:C9FF9C99+1120	18	04040400			
+Griffin - Estande cíclico - Desafio intermediário	-2354.4	1341.7	6.6	DE0A55F6	poi	18	04040400			
+Griffin - Estande de 3 pontos - Desafio avançado	-2336.3	1285.1	6.1	3D44D3F8	poi	18	04040400			
+Griffin - Estande de 3 pontos - Desafio iniciante	-2336.3	1285.1	6.1	DE98146C	poi	18	04040400			
+Griffin - Estande de 3 pontos - Desafio intermediário	-2336.3	1285.1	6.1	F2F946CE	poi	18	04040400			
+Griffin - Estande de labirinto - Desafio avançado	-2386.4	1362.9	6.4	67D828FD	poi	18	04040400			
+Griffin - Estande de labirinto - Desafio intermediário	-2386.4	1362.9	6.4	A8FCEF9D	poi;map:6E3AFEA0+3584	18	04040400			
+Griffin - Estande de labirinto - Desafio mestre	-2386.4	1362.9	6.4	C1052419	poi	18	04040400			
+Griffin - Estande de reduto - Desafio avançado	-2446.2	1400.5	3.9	38C8582D	poi	18	04040400			
+Griffin - Estande de reduto - Desafio intermediário	-2446.2	1400.5	3.9	F13A851B	poi	18	04040400			
+Griffin - Estande de reduto - Desafio mestre	-2446.2	1400.5	3.9	61C161FF	poi	18	04040400			
+Griffin - Estande de vila - Desafio avançado	-2503.7	1457.0	5.5	7E601FAF	poi	18	04040400			
+Griffin - Estande de vila - Desafio mestre	-2503.7	1457.0	5.5	DC9AE9B3	poi	18	04040400			
+Griffin - Estande de vila - Intermediário	-2503.7	1457.0	5.5	93B277A0	poi	18	04040400			
+Hamlet	-2237.9	-3328.7	11.5	A412BAA1	poi;map:C6B06619+24	18	05050512			
+Introdução de pista	-6690.1	2328.1	18.7	A14A79CA	poi;map:461C3E5C+336	18	06060613			
+La Perle	-637.0	1944.5	2.4	2B7C98DD	poi;map:ED11F1E5+24	18	05050512			
+Lama até o pescoço	-4239.8	4356.4	59.1	ED3BB534	poi;map:90BB8F51+24	18	0A0A0A02			
+Manatees	-1545.3	-209.5	21.9	9CB35E85	map:31F4AE82+96					
+Meditação da areia suave	-8691.6	1085.7	1.4	801FD042	poi	18	0A0A0A00			
+Meditação da pedra desgastada	-4354.1	1978.2	7.4	1FF61108	poi	18	0A0A0A00			
+Meditação do cânion	-5179.4	5097.2	67.2	15187901	poi	18	0A0A0A00			
+Meditação do moinho d'água	-4054.1	7405.1	27.3	E6EA3151	poi	18	06060600			
+Meditação do penhasco saliente	-3060.2	7141.2	161.2	F86ABE86	poi	18	0A0A0A00			
+Meditação na cachoeira	-2275.0	7634.4	16.8	D8F106EB	poi	18	06060600			
+Meditação no pântano	-3803.2	1638.9	2.2	D47C7BC2	poi	18	06060612			
+Meditação à beira-mar	402.1	4887.5	1.6	2FFF33F2	poi	18	0A0A0A00			
+Millport	-735.4	6163.7	21.7	7363D940	poi;map:C6B06619+24	18	05050512			
+Minigolfe Dino	-4510.3	3830.3	20.2	5B2F2226	poi	18	05050500			
+Minigolfe Frontier	-278.9	3735.6	8.7	A89E2559	poi	18	06060612			
+O túnel	-443.4	755.4	2.3	000F1BCE	poi;map:F9A64E09+24	18	0A0A0A02			
+Ocean Beach	1419.7	1321.0	7.6	56B5FE57	poi;map:ED11F1E5+24	18	05050512			
+Oval	-3014.3	4680.7	24.4	042F3891	poi;map:90BB8F51+24	18	0A0A0A02			
+Passeio do porto	640.5	-1914.8	2.7	CDF1B78C	poi;map:F9A64E09+24	18	0A0A0A02			
+Percurso de manobras BMX	-2581.0	-3097.8	8.3	92E57720	poi;map:461C3E5C+336	18	05050510			
+Percurso de manobras de motocross	-435.0	5037.5	20.5	29EBE70A	poi;map:ED11F1E5+24	18	05050510			
+Pipoco na praia	1698.0	367.1	5.0	F735325D	poi;map:F9A64E09+24	18	0A0A0A02			
+Pista da mina	-2845.3	7422.1	71.2	43F75D30	poi;map:90BB8F51+24	18	0A0A0A02			
+Port Gellhorn	-1540.5	1195.4	19.7	6862CAF4	map:84A80D87+96					
+Port Gellhorn	-5613.1	5045.0	38.8	5D0888EF	poi;map:C6B06619+24	18	05050512			
+Pântano Buckskin	-4225.3	923.3	7.1	C6B06619	poi;map:C6B06619+24	18	05050500			
+Ranchers	-1448.5	6525.1	34.1	050B44DA	poi;map:ED11F1E5+24	18	05050512			
+Rancho Rodgers - Estande de alienígenas - Desafio avançado	-5942.7	4614.4	8.2	30DEFD2A	poi	18	04040400			
+Rancho Rodgers - Estande de alienígenas - Desafio iniciante	-5942.7	4614.4	8.2	CAF924E0	poi	18	04040400			
+Rancho Rodgers - Estande de alienígenas - Desafio intermediário	-5942.7	4614.4	8.2	B5750F94	poi;map:A8700BBA+3360	18	04040400			
+Rancho Rodgers - Estande de alienígenas - Desafio mestre	-5942.7	4614.4	8.2	A4725F9B	poi	18	04040400			
+Rancho Rodgers - Estande de caça - Desafio avançado	-5963.0	4504.4	11.0	A80AD240	poi	18	04040400			
+Rancho Rodgers - Estande de caça - Desafio iniciante	-5962.9	4504.0	11.1	A9BBCFE6	poi	18	04040400			
+Rancho Rodgers - Estande de caça - Desafio intermediário	-5963.0	4504.3	11.1	8D2202AB	poi	18	04040400			
+Rancho Rodgers - Estande de caça - Desafio mestre	-5962.7	4504.1	11.1	F1BED0CF	poi	18	04040400			
+Rancho Rodgers - Estande de feira - Desafio avançado	-5994.9	4558.4	8.5	79C3C978	poi	18	04040400			
+Rancho Rodgers - Estande de feira - Desafio iniciante	-5994.9	4558.4	8.5	F110B8F0	poi	18	04040400			
+Rancho Rodgers - Estande de feira - Desafio intermediário	-5994.9	4558.4	8.5	99724C24	poi	18	04040400			
+Rancho Rodgers - Estande de feira - Desafio mestre	-5994.9	4558.4	8.5	A1C7E16B	poi	18	04040400			
+Rancho Rodgers - Estande de polícia e ladrão - Desafio avançado	-5932.9	4555.7	9.2	E62839C4	poi	18	04040400			
+Rancho Rodgers - Estande de polícia e ladrão - Desafio iniciante	-5932.9	4555.7	9.2	31E8CED0	poi	18	04040400			
+Rancho Rodgers - Estande de polícia e ladrão - Desafio intermediário	-5932.9	4555.7	9.2	864803CD	poi	18	04040400			
+Rancho Rodgers - Estande de polícia e ladrão - Desafio mestre	-5932.9	4555.7	9.2	F89FD0C7	poi	18	04040400			
+Rancho Rodgers - Estande de saloon - Desafio avançado	-5982.0	4482.6	13.8	5F1DE22F	poi	18	04040400			
+Rancho Rodgers - Estande de saloon - Desafio iniciante	-5982.0	4482.6	13.8	4A454B5E	poi	18	04040400			
+Rancho Rodgers - Estande de saloon - Desafio intermediário	-5982.0	4482.6	13.8	66CD8E9A	poi	18	04040400			
+Rancho Rodgers - Estande de saloon - Desafio mestre	-5982.0	4482.6	13.8	E566FC77	poi	18	04040400			
+Rancho Rodgers - Estande de zumbis - Desafio avançado	-5947.7	4530.3	10.2	50373D42	poi	18	04040400			
+Rancho Rodgers - Estande de zumbis - Desafio iniciante	-5947.7	4530.3	10.2	B28F1318	poi	18	04040400			
+Rancho Rodgers - Estande de zumbis - Desafio intermediário	-5947.7	4530.3	10.2	1C99DE40	poi	18	04040400			
+Rancho Rodgers - Estande de zumbis - Desafio mestre	-5947.7	4530.3	10.2	90F0B164	poi	18	04040400			
+Redshaw's	-3136.3	6995.9	139.4	09F8E7C5	poi;map:ED11F1E5+24	18	05050512			
+Rixa em duas rodas	-4106.2	4482.6	55.2	16608775	poi;map:F9A64E09+24	18	0A0A0A02			
+Salton	-1327.8	-423.7	3.6	4881B612	poi;map:A50A3046+336,ED11F1E5+24	18	05050512			
+Serraria Moreau	-3519.8	7559.4	74.8	00AD684E	poi	18	05050512			
+Tour da fazenda	-3898.9	2831.6	33.4	F1D3963F	poi;map:90BB8F51+24	18	0A0A0A02			
+Tour do golfe	-6145.0	4509.2	14.7	5425FBEC	poi;map:90BB8F51+24	18	0A0A0A02			
+Tour do mural	-562.7	670.2	2.3	FAF1118A	poi;map:F9A64E09+24	18	0A0A0A02			
+Troncos e toras	-1310.3	7021.6	27.6	5F0711B2	poi;map:90BB8F51+24	18	0A0A0A02			
+Vice Beach	1352.7	2245.7	6.0	99CB7E2C	poi;map:C6B06619+24	18	05050512			
+Vice City Airport Central	-2208.1	149.9	15.1	C32264BB	map:84A80D87+96					
+Vice Civic Center	-1585.4	-167.4	16.7	84A80D87	map:84A80D87+96					
+Vice Civic Center	-2146.2	-776.7	18.1	84A80D87	map:84A80D87+96					
+Volta no lixo	-4099.8	4361.7	66.8	0853EB64	poi;map:90BB8F51+24	18	0A0A0A02			

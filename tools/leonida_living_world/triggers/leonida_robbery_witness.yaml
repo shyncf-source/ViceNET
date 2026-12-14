@@ -1,0 +1,14 @@
+name: leonida_robbery_witness
+description: Witnesses remember seeing a robbery happen nearby.
+eventCriteria:
+  eventType: robbery
+response:
+  type: npc_thought
+  content: "{{ event.text }}. You witnessed the robbery and won't forget it."
+  targetScope: nearby
+  nearbyRadius: 22
+audience: nearby_npcs
+enabled: true
+probability: 0.85
+cooldownSeconds: 45
+priority: 2

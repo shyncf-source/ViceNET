@@ -1,0 +1,18 @@
+# Dynamic Bio Evolution (SkyrimNet / Relationships style)
+name: leonida_chase_bond_bio
+description: Companions who survive a 2+ star police chase with the player evolve their bio to remember the ride-or-die bond.
+eventCriteria:
+  eventType: wanted_lost
+  schemaConditions:
+    - fieldPath: stars
+      operator: greater_equal
+      value: 2
+response:
+  type: dynamic_bio_update
+  content: "Survived a tense {{ event.stars }}-star VCPD police chase alongside {{ player.name }} and escaped together, deepening their shared street bond."
+  targetScope: followers
+audience: followers
+enabled: true
+probability: 1.0
+cooldownSeconds: 600
+priority: 2

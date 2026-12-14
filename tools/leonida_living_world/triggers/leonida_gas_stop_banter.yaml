@@ -1,0 +1,13 @@
+name: leonida_gas_stop_banter
+description: Companions chat naturally during a gas station fuel stop.
+eventCriteria:
+  eventType: car_refueled
+response:
+  type: npc_dialogue
+  content: "*{{ player.name }} just stopped to fill up the gas tank.*"
+  targetScope: followers
+audience: followers
+enabled: true
+probability: 0.70
+cooldownSeconds: 180
+priority: 1

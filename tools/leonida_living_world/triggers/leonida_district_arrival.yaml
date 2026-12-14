@@ -1,0 +1,13 @@
+name: leonida_district_arrival
+description: Companions occasionally comment when rolling into a different Leonida neighborhood.
+eventCriteria:
+  eventType: district_change
+response:
+  type: npc_dialogue
+  content: "*You and {{ player.name }} just crossed from {{ event.from }} into {{ event.to }}.*"
+  targetScope: followers
+audience: followers
+enabled: true
+probability: 0.35
+cooldownSeconds: 180
+priority: 1

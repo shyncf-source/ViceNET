@@ -1,0 +1,144 @@
+name	x	y	z	label	sources	poi_kind	poi_flags	shop_type	shop_subtype	shop_id
+				00000000	shop			clothing	casual	0D9643D8
+247 - Areias Poentes	-305.4	4236.7	6.2	CB1A5297	poi;shop;map:47056B70+24	21	04040400	convenience		5F562332
+247 - Bayside	-419.9	1620.9	4.7	59124834	place;poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	convenience		A0B343F3
+247 - Belville	-1798.2	2701.9	19.4	E60A0B3D	place;poi;shop;map:47056B70+24	21	04040400	convenience		CCEF9DDC
+247 - Centro	-896.9	105.8	12.8	0BAB32CE	poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	convenience		0B06EC88
+247 - Distrito Vice-Dale (oeste)	-4486.6	223.7	11.4	FAEC63B5	place;poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	convenience		E371AF9D
+247 - Emerald Springs	-3374.1	-3374.1	13.4	45BB24F9	poi;shop;map:47056B70+24	21	04040400	convenience		89356617
+247 - Key Lento	-2000.4	-5352.8	8.9	AEE411C4	place;poi;shop;map:47056B70+24	21	04040400	convenience		0220A118
+247 - Millport	-1426.3	6359.4	98.9	02AC6134	poi;shop;map:47056B70+24	21	04040400	convenience		86A0FFC6
+247 - Ocean Beach	1801.1	310.7	4.6	6B1D9C99	place;poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	convenience		706395CB
+247 - Washington Beach	936.6	2906.2	6.6	B250C982	poi;shop;map:47056B70+24	21	04040400	convenience		4198AD96
+A Better You	-1236.2	2895.6	11.4	F2D4F14E	poi;shop;map:47056B70+24	21	04040400	barber	742B4B96	07C93B10
+Ammu-Nation Phil's	-1792.8	-2462.6	5.8	048935D2	place;poi;shop;map:47056B70+24,BDCB784E+32	21	04040400	ammunation	expanded	D7794433
+Armamentos Barrage	-6422.8	-6346.1	2.8	66AA5B2A	poi;shop;map:47056B70+24	21	04040400	ammunation	standard	55D7A576
+Armamentos Biff's	-3298.3	4242.7	32.3	0A963C4A	poi;shop;map:47056B70+24,BDCB784E+32b	21	04040400	ammunation	standard	97ED1A9F
+Armas de Fogo Jackson	-1717.6	426.5	4.0	249CCB7F	poi;shop;map:47056B70+24,BDCB784E+32b	21	04040400	ammunation	standard	CB23F3B6
+Armas de Fogo Prestige	1674.7	1370.3	4.3	E3BD1FF0	poi;shop;map:47056B70+24,BDCB784E+32	21	04040400	ammunation	expanded	F368EFEF
+Armas de Fogo Vice City	-1365.1	-597.1	4.3	1AE9B45B	place;poi;shop;map:47056B70+24,BDCB784E+32b	21	04040400	ammunation	standard	72D119FA
+Armas e Munições Tequesta	-1178.6	-1194.6	3.9	261E547A	poi;shop;map:47056B70+24,BDCB784E+32b	21	04040400	ammunation	standard	7CF284FE
+Artigos de Caça Richardson	-5566.5	-1448.4	41.3	71600328	poi;shop;map:47056B70+24,BDCB784E+32b	21	04040400	ammunation	standard	BFF02FB6
+Artigos de Caça Rusty Willis Jr.	-3150.6	6956.7	139.8	55342BE3	poi;shop;map:47056B70+24	21	04040400	ammunation	hunting	D678E193
+Au Courant	-1204.2	-1749.7	4.0	48627A12	place;poi;shop;map:47056B70+24	21	04040400	barber	unisex	17F37353
+Bar de Champanhe Leonida Point	1983.5	1168.5	5.7	FBBCC305	poi;map:47056B70+24	24	04040400			
+Barbearia Captain Starlings	-2777.4	4334.8	24.0	8804B508	place;poi;shop;map:47056B70+24	21	04040400	barber	unisex	A8BD554D
+Barbearia Kurt's	-2577.4	-3552.3	11.1	32DF8A88	poi;shop;map:47056B70+24	21	04040400	barber	barber	7D25F427
+Bargain World	-6366.4	2774.5	11.4	77DC764B	poi;shop;map:2ED3E69D+336,47056B70+24,B9A62751+224	21	04040400	thrift	thrift	BF6E1C33
+Barnacle Beauties	-3205.4	-6680.6	7.7	FD2D6D37	place;poi;shop;map:47056B70+24	21	04040400	barber	unisex	70EDF00C
+Basic Beach - Ocean Beach	-307.4	45.1	3.4	7D24108E	poi	21	04040400			
+Basic Beach - Ocean Beach	-307.4	45.1	3.4	6DA27E54	poi	21	04040400			
+Basic Beach - Washington Beach	-307.4	45.1	3.4	8B51551C	poi;map:4B893432+24	21	04040400			
+Basic Beach - Washington Beach	-307.4	45.1	3.4	AD999AFF	poi;map:4B893432+24	21	04040400			
+Big Shots	-2323.9	-3397.3	10.1	89308092	place;poi;shop;map:47056B70+24	21	04040400	ammunation	expanded	DECB8C34
+Black Eagle	-2578.3	1371.9	9.4	0E43D9B9	poi;shop;map:47056B70+24	21	04040400	ammunation	expanded	B7C9B37E
+Brechó Aline's	-1018.6	1429.4	4.6	69AA2FF2	poi;shop;map:47056B70+24	21	04040400	thrift	thrift	FD979E44
+Brechó Hamlet	-2612.8	-3591.5	9.8	3C48A423	poi;shop;map:47056B70+24	21	04040400	thrift	thrift	E5074494
+Brechó de garagem em Key Lento	-2278.8	-5542.7	3.3	903454C4	poi;map:47056B70+24	21	04040400			
+Brechó de garagem em Port Gellhorn	-6528.8	2958.9	4.8	D7118077	poi;map:47056B70+24	21	04040400			
+Casa do Chinelo	-2426.8	-5885.6	7.9	E9197B4F	poi;map:B57115FE+24	21	04040400			
+Centro Alimentício Globe Oil - Transversal	-764.9	660.5	3.5	975D27C5	place;poi;shop;map:47056B70+24	21	04040400	convenience		0C3FED99
+Clip & Fade	-299.8	1807.7	8.8	54794605	place;poi;shop;map:47056B70+24	21	04040400	barber	barber	E836ECD0
+Coquina Box	-277.7	-44.3	3.0	73D70265	poi;map:B57115FE+24	21	04040400			
+Cutz Transversal	-628.2	1191.1	18.1	BD239316	poi;shop;map:47056B70+24	21	04040400	barber	barber	E9B39F69
+Delgado & Sons	-1835.0	374.1	4.1	D8E7CB0B	place;poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	convenience		E07B6B46
+Descontos Sarena's	-6536.2	3608.6	5.8	2ED3E69D	place;poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	discount		C76DCE05
+Dr Froogal	-383.8	1808.4	3.4	C7E86A75	poi;shop;map:47056B70+24	21	04040400	thrift	thrift	8C03058C
+Drip Drops	-1008.9	1489.7	5.3	5DBF59AB	place;poi;shop;map:47056B70+24	21	04040400	clothing	6F7189FE	331B910E
+Eager Beaver Express	-6344.3	2744.1	12.9	69FDDB54	place;poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	convenience		BE0288BB
+El Jardin	-264.8	-528.1	22.5	6FDE0A4B	poi;shop;map:47056B70+24,4D228969+32	21	04040400	bar		28934F91
+Estilo Vice	-307.0	4.6	3.3	2535651F	poi;map:2496EF5F+336,B57115FE+24	21	04040400			
+Gabriel Wexler	1846.0	599.7	3.9	DB91749F	place;poi;shop;map:47056B70+24,B9A62751+32	21	04040400	barber	742B4B96	8769588F
+Gellhorn Outfitters	-6746.8	4041.3	3.8	55A97D21	place;poi;shop;map:47056B70+24,B9A62751+224	21	04040400	ammunation	standard	1B2B63D2
+Guns Aplenty!	-4836.1	-3368.3	4.0	A728EC1D	poi;shop;map:47056B70+24,BDCB784E+32	21	04040400	ammunation	hunting	BDADF80E
+Hair By Clair	-6934.0	182.0	16.5	4661319F	poi;shop;map:47056B70+24,B9A62751+32	21	04040400	barber	742B4B96	37DB5058
+Hamlet Traders	-2573.5	-3050.8	11.9	FA34B644	place;poi;shop;map:47056B70+24	21	04040400	pawn_and_gun	standard	23B923F8
+Huck's Pump N Go	-5756.4	6617.2	15.2	4CE53748	poi;shop;map:47056B70+24	21	04040400	convenience		F45FED90
+Hugo's Quick-Mart	-888.7	888.2	4.1	C79987F5	place;poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	convenience		A77B2D74
+Iron & Oak	-263.8	1838.9	3.5	1A7DCA3D	poi;shop;map:47056B70+24,BDCB784E+32	21	04040400	ammunation	expanded	4AE5165A
+Iscas e Armas Chuck's	-2143.3	-5533.0	5.9	BDCB784E	place;poi;shop;map:47056B70+24,BDCB784E+32b	21	04040400	ammunation	2EE9DB23	CA283AC6
+La Vaca Sabrosa	-1210.7	27.3	1.0	1612F291	poi;shop;map:47056B70+24	21	04040400	bar		3C9266DE
+Loja Rural Fazendas Bunch	-4849.5	-3373.8	4.1	D62EC2CE	poi;shop;map:47056B70+24	21	04040400	convenience		ACEFBCE6
+Loja Rural de Emerald Springs	-3993.4	2124.3	5.9	90C3765C	place;poi;shop;map:47056B70+24	21	04040400	convenience		5EAFA2E1
+Loja de Conveniência Alpha - Gellhorn	-5281.9	3577.0	64.9	B1B87B00	place;poi;shop;map:47056B70+24	21	04040400	convenience		31C8A59E
+Loja de Conveniência Rico's	-1283.0	803.1	6.5	2E364EAA	place;poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	convenience		DC7324F1
+Loja de Surfe A&L	1945.0	1314.8	4.3	EB2DFF92	poi;shop;map:47056B70+24	21	04040400	discount		B3278937
+Lounge Jagua Club	1963.2	-316.8	128.0	4D960C99	poi;shop;map:47056B70+24	21	04040400	bar		6493BF5F
+MID - Areias Poentes	-154.2	4027.5	5.6	D494779F	poi;shop;map:47056B70+24	21	04040400	clothing	casual	A5B70B9B
+MID - Ocean Beach	1626.8	224.5	15.0	F8124DAF	poi;shop;map:47056B70+24,F8124DAF+32	24	04040400	clothing	casual	117C9371
+MID - Ocean Beach	1779.7	1349.3	4.0	A54F2E44	place;poi;shop;map:47056B70+24	21	04040400	clothing	casual	F6023BFD
+Martez Empeños	-1208.6	128.6	0.9	78FA3875	poi;shop;map:47056B70+24	21	04040400	pawn_and_gun	standard	E86B228D
+Maximo Grill	-2553.4	-3368.2	9.3	802D95A2	place;poi;shop;map:47056B70+24,4D228969+32	21	04040400	bar		29FF002C
+Mercadinho Leonida Key Lento	-2804.8	-6301.0	5.1	5FF9FCD3	place;poi;shop;map:47056B70+24	21	04040400	convenience		4C937681
+Mercadinho Quick Picks	-793.9	-278.0	3.9	440C291E	place;poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	convenience		1C12A585
+Mercado Blessed Food	-1100.3	1203.6	6.2	F2F92FFF	place;poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	convenience		A99E935C
+Mercado LTD - Ocean Beach	1800.4	43.3	4.2	6F2E2636	poi;shop;map:47056B70+24	21	04040400	convenience		9DFB5625
+Mercado XYZ	-780.9	986.6	3.9	65689E79	place;poi;shop;map:47056B70+24	21	04040400	convenience		ACBEA5BB
+Mercado Xero - Areias Poentes	159.2	4040.7	3.6	DFB782A4	place;poi;shop;map:47056B70+24	21	04040400	convenience		C493D1AB
+Mercado Xero - Belville	-1423.5	2523.3	16.3	F3C726B7	place;poi;shop;map:47056B70+24	21	04040400	convenience		44BE7102
+Mercado Xero - Grassrivers	-4098.2	-2360.0	27.4	B36C8845	place;poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	convenience		A60190E4
+Mercado Xero - Grassrivers	-6228.1	-778.8	7.7	1D4EB308	place;poi;shop;map:47056B70+24	21	04040400	convenience		6E4DA5C9
+Mercado Xero - La Perle	-622.1	1918.2	3.9	16942E4A	place;poi;shop;map:47056B70+24	21	04040400	convenience		EB6DFA4C
+Mercado Xero - Lado Sul	-1674.1	-2186.9	5.1	D6034104	place;poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	convenience		E95D0BC5
+Mercado Xero - Millport	-700.7	1156.1	2.4	D1C33C01	poi;shop;map:47056B70+24	21	04040400	convenience		F02EEACD
+Mercado Xero - Pântano Buckskin	-3560.0	834.5	7.1	CF3FA435	place;poi;shop;map:47056B70+24	21	04040400	convenience		088E733F
+Mercado Xero - Pântano Buckskin	-3634.5	750.9	2.9	7563E914	place;poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	convenience		A3BD430F
+Mercado Xero - Rockridge	-1289.3	996.1	4.5	242B298C	place;poi;shop;map:47056B70+24	21	04040400	convenience		679CCDE2
+Mercado Xero - Salton	-1571.9	-88.5	3.3	83FED7A1	place;poi;shop;map:47056B70+24	21	04040400	convenience		B728DB04
+Mercado Xero - Southwind	-6378.6	-6396.6	3.7	5DBC7382	place;poi;shop;map:47056B70+24	21	04040400	convenience		91FDD4DA
+Mercado Xero - Sul do Distrito Kelly	-5332.2	1097.7	57.5	8C147A96	place;poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	convenience		22B234B5
+Mercado Xero - Tequesta	-1108.6	-888.3	2.7	EC919F83	place;poi;shop;map:47056B70+24	21	04040400	convenience		5020E576
+Mercado Xero - Transversal	-700.7	1156.1	2.4	BA991F38	place;poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	convenience		737F6DBF
+Mercado do Centro Automotivo Emilio's	-1098.5	731.3	5.4	9ADFDA57	place;poi;shop;map:47056B70+24	21	04040400	convenience		13E19F22
+Mercado ¡Superprecios!	1800.4	43.3	4.2	16703B0B	place;poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	convenience		CFF64D90
+Mercearia Redshaw's	-3151.6	6971.6	139.1	B4138891	poi;shop;map:47056B70+24	21	04040400	convenience		65B4BBEE
+Minimercado Vetiver	-1007.7	1540.9	5.4	AA24DF40	place;poi;shop;map:47056B70+24	21	04040400	convenience		37D0E682
+Nifty Threads Island Wear	-2682.7	-6111.7	5.6	14D9CAC7	poi;shop;map:47056B70+24	21	04040400	thrift	thrift	6C55A453
+Oomph!	1898.8	1620.5	5.5	FBBF83D9	poi;shop;map:47056B70+24	21	04040400	barber	742B4B96	AA2DA3FD
+Pawn & Gun - Port Gellhorn	-6346.8	3364.9	6.7	685C3489	poi;shop;map:47056B70+24,BDCB784E+32	21	04040400	pawn_and_gun	standard	4D79553D
+Pawn & Gun - Transversal	-759.8	651.2	3.9	96111C13	poi;shop;map:47056B70+24	21	04040400	pawn_and_gun	standard	913FE9F9
+Poppin' Caps	-895.3	98.8	11.9	A30773F3	poi;shop;map:47056B70+24	21	04040400	bar		21E839D8
+RON Stop'n'Snack - Balsero	-2067.7	1145.2	7.0	4B7F9792	poi;shop;map:47056B70+24	21	04040400	convenience		2FB462C9
+RON Stop'n'Snack - Balsero	-2750.0	918.0	4.0	A8F78A48	place;poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	convenience		711378A8
+RON Stop'n'Snack - Lado Sul	-1707.2	-1772.3	6.5	79ECA914	place;poi;shop;map:47056B70+24	21	04040400	convenience		05A31523
+RON Stop'n'Snack - Little Cuba	-1053.4	212.0	3.0	C7ABE44A	place;poi;shop;map:47056B70+24	21	04040400	convenience		98E0300B
+RON Stop'n'Snack - Salton	-1979.5	176.8	3.4	DEAF37BA	place;poi;shop;map:47056B70+24	21	04040400	convenience		26EF775D
+RON Stop'n'Snack - Washington Beach	1648.1	1729.6	3.9	D9E40FE7	place;poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	convenience		4F3B0C5C
+Rogue Rag	-6859.1	297.4	12.6	4C89EA30	poi;map:4B893432+24	21	04040400			
+Saldo de óculos de sol	-2767.1	768.9	3.9	AC8494B7	poi;map:B57115FE+24	21	04040400			
+Salão Belle	-1304.4	816.0	7.2	A7ECD6D7	place;poi;shop;map:47056B70+24,B9A62751+32	21	04040400	barber	742B4B96	5FAD5A9A
+Salão Bellissima	-2811.0	755.5	3.7	0543CD8F	poi;shop;map:47056B70+24,B9A62751+32	21	04040400	barber	unisex	ED31A709
+Salão Onyx	-165.2	2184.4	6.5	16E4AB92	poi;shop;map:47056B70+24,B9A62751+32	21	04040400	barber	742B4B96	A8E2672E
+Salão Pearl House	-6322.6	3284.8	5.5	B9A62751	poi;shop;map:47056B70+24,B9A62751+224	21	04040400	barber	unisex	025B318F
+Salão Pérez	-1059.5	151.1	3.1	BE139356	poi;shop;map:47056B70+24	21	04040400	barber	barber	DCC37294
+Salão Unissex Fabiola's	-1214.6	1133.1	12.0	B5BEBDA2	poi;shop;map:47056B70+24	21	04040400	barber	742B4B96	7FE25040
+Salão Unissex Sara's	-2566.8	-3402.4	12.9	423683F1	poi;shop;map:47056B70+24	21	04040400	barber	742B4B96	DB435ED8
+Salão e Estética Lori Scott	-4953.1	-3356.4	6.1	27476E39	place;poi;shop;map:47056B70+24	21	04040400	barber	unisex	34040955
+Señorita Co.	-579.3	-235.7	3.4	379019DC	poi	21	04040400			
+Shiners Leonida - Areias Poentes	-322.1	3960.2	6.6	D6E83E46	poi;map:B57115FE+24	21	04040400			
+Shiners Leonida - Centro	-280.2	51.0	2.8	9D8EF090	poi;map:B57115FE+24	21	04040400			
+Shiners Leonida - Waxman Island	275.4	512.1	4.3	1FB0D2B1	poi;map:4B893432+24	21	04040400			
+Slinger - Centro	-767.8	-281.9	3.1	CF606978	poi;shop;map:47056B70+24	21	04040400	clothing	casual	B479CE98
+Slinger - Distrito Decor	-344.6	2097.7	4.8	C0C6B2E1	poi;shop;map:47056B70+24	21	04040400	clothing	casual	190A7833
+Slinger - Lado Sul	-1756.3	-2421.7	10.4	2FA8A029	place;poi;shop;map:47056B70+24	21	04040400	clothing	casual	7694FBBB
+Slinger - Ocean Beach	1672.6	1342.7	3.2	0985D8B4	place;poi;shop;map:47056B70+24	21	04040400	clothing	casual	7F78B5FB
+Slinger - Peacock Bay	-1294.0	-1640.1	4.4	4C1CEE71	poi;shop;map:47056B70+24	21	04040400	clothing	casual	38FB716B
+Slinger - Tequesta	-891.7	-1033.0	7.7	BB5262B2	poi;shop;map:47056B70+24	21	04040400	clothing	casual	D6C47220
+Stock 305	-342.9	1765.6	3.0	1E1B9ED1	poi;shop;map:47056B70+24	21	04040400	clothing	6F7189FE	D4BAF40C
+Suburban	-548.4	-45.0	5.8	019F11DC	poi;shop;map:47056B70+24	21	04040400	clothing	6F7189FE	EAF69D54
+Supermercado Trotman's	-1124.6	6470.7	31.7	EF5C3BD1	poi;shop;map:47056B70+24	21	04040400	convenience		BB069854
+Tactical Outlet Guns	-2018.4	2820.0	22.3	7D65545F	poi;shop;map:47056B70+24,BDCB784E+32b	21	04040400	ammunation	standard	786DF72D
+Tangas do Louvor	-2792.6	791.5	3.7	885BC2A2	poi;map:B57115FE+24	21	04040400			
+Tenda de bebidas do Clube de Lama Caipiração	-3776.5	4914.1	19.0	EEC4FC57	poi;shop;map:47056B70+24	21	04040400	bar		1FF97233
+The Rusty Anchor	-2255.5	-5267.5	4.0	4D228969	poi;shop;map:47056B70+24,4D228969+32	21	04040400	bar		F8D181B8
+The Thirsty Wolf	-2022.7	3899.5	34.8	57DB8C4C	poi;shop;map:47056B70+24	21	04040400	bar		132D913B
+This / That - Areias Poentes	-240.4	3952.4	102.9	E8712BC0	poi;shop;map:47056B70+24	21	04040400	clothing	casual	BE8E7225
+This / That - Distrito Decor	-233.5	2323.7	3.2	4CBB1968	place;poi;shop;map:47056B70+24	21	04040400	clothing	casual	A77E098E
+This / That - Ocean Beach	1702.9	-145.0	3.6	A848126F	place;poi;shop;map:47056B70+24,F8124DAF+32	21	04040400	clothing	casual	AD034CA4
+This / That - Ocean Beach	1733.0	580.8	3.3	256FB94F	place;poi;shop;map:47056B70+24	21	04040400	clothing	casual	2A75B6AE
+Tropik Haze	-1210.6	84.0	1.0	B86E5F9B	poi;map:47056B70+24	21	04040400			
+Tucker's Citrus Farms	-3764.2	2955.0	30.2	73D254B9	place;poi;shop;map:47056B70+24,B1B87B00+32	21	04040400	convenience		22B5DD7E
+Urban Legendz	-644.7	1174.1	3.2	547657F9	place;poi;shop;map:47056B70+24,F8124DAF+32	21	04040400	clothing	6F7189FE	1112DD3C
+Wells Rosa	-1266.2	-1771.8	4.8	76E8AA7A	place;poi;shop;map:47056B70+24	21	04040400	convenience		D97D00CA
+Woodhatch	-6761.5	-96.2	8.6	0F75FD72	place;poi;shop;map:47056B70+24	21	04040400	ammunation	expanded	8DD8C8DB
+Zotico's	-2838.0	830.5	3.6	D4FBABC6	poi;shop;map:47056B70+24,4D228969+32	21	04040400	bar		152126DA

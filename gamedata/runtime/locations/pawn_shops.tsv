@@ -1,0 +1,16 @@
+name	x	y	z	label	sources	poi_kind	poi_flags	shop_type	shop_subtype	shop_id
+Blanc & Giroux	-287.5	2235.0	4.3	0179139D	poi;map:4B893432+24,FFE1C6CE+32	21	04040400			
+Casa de Empeño	1770.3	1020.7	4.6	76EC4459	place;poi;map:76EC4459+32	21	04040400			
+Donovan Banks & Co.	-1215.5	-1715.0	4.5	CBAC4A98	poi;map:4B893432+24,FFE1C6CE+32	21	04040400			
+Joyeria Empeños	-1760.0	-2209.2	5.3	E88CE2B2	poi;map:76EC4459+32	21	04040400			
+Loja de Penhores Avery	-6373.2	3845.0	18.4	623F0093	place;poi;map:EB28FF69+24,F836F261+224,FFE1C6CE+32	21	06060600			
+Loja de Penhores Centro	-777.2	900.9	3.8	2D638F9A	poi;map:FFE1C6CE+32	21	04040400			
+Loja de Penhores Dorado	-1194.6	706.6	7.1	37E744CA	place;poi;map:76EC4459+32	21	04040400			
+Loja de Penhores Ernesto's	-1658.5	-2077.5	5.9	E5454BEE	poi;map:76EC4459+32	21	04040400			
+Loja de Penhores Hamlet	-2546.2	-3623.8	10.1	21D99007	poi;map:B57115FE+24	21	04040400			
+Loja de Penhores Vice City	-669.3	1173.8	4.1	FFE1C6CE	place;poi;map:FFE1C6CE+32	21	04040400			
+Loja de Penhores Zenon's	-1125.0	1324.3	6.3	F95106E5	poi;shop;map:47056B70+24,BDCB784E+32	21	04040400	pawn_and_gun	standard	ACB0F6C7
+Loja de Penhores e Armas Vice City	-1251.5	641.9	4.0	B489BB73	poi;shop;map:47056B70+24,BDCB784E+32	21	04040400	pawn_and_gun	standard	D13BF50D
+Pawn City	-1453.1	-590.0	3.9	77F44C32	poi;map:76EC4459+32	21	04040400			
+Pawn Stash	-629.3	1657.0	5.6	3F25767F	poi;map:76EC4459+32	21	04040400			
+Peacock	-305.3	171.1	4.5	CAA6518E	poi;map:4B893432+24,76EC4459+32	21	04040400			

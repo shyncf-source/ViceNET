@@ -1,0 +1,14 @@
+# Dynamic Bio Evolution (Shadow of Mordor Nemesis style)
+name: leonida_brawl_rivalry_bio
+description: An NPC involved in a street fight with the player updates their bio to remember the rivalry or grudge.
+eventCriteria:
+  eventType: fight
+response:
+  type: dynamic_bio_update
+  content: "Got into a heated street brawl involving {{ player.name }} ({{ event.text }}). Holds a real grudge and won't forget it quickly."
+  targetScope: target
+audience: target
+enabled: true
+probability: 0.75
+cooldownSeconds: 300
+priority: 2

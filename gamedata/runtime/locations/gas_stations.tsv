@@ -1,0 +1,59 @@
+name	x	y	z	label	sources	poi_kind	poi_flags	shop_type	shop_subtype	shop_id
+Posto de Gasolina 247 - Belville	-1825.8	2707.3	20.5	0B81511F	place;map:82C00A27+32					
+Posto de Gasolina 247 - Belville	-321.3	4232.3	6.0	0B81511F	poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina 247 - Distrito Vice-Dale (oeste)	-4488.6	224.2	12.6	C95F709A	place;poi;map:2A51293D+24,82C00A27+32	21	04040400			
+Posto de Gasolina 247 - Emerald Springs	-3357.0	2797.6	12.9	B8A9561F	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina 247 - Key Lento	-2015.7	-5346.5	7.0	D3A8A0AE	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina 247 - Millport	-1426.3	6359.4	98.9	DF8A457F	poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina 247 - West Kalaga	-4038.9	7182.9	65.6	2B95ADF0	poi;shop;map:47056B70+24	21	04040400	convenience		7D0E1E71
+Posto de Gasolina 247 - West Kalaga	-4049.1	7184.3	65.6	AA2B4933	poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Alpha - Belville	-797.6	2942.1	7.6	FFFA7640	poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Alpha - Gellhorn	-4488.6	224.2	12.6	319C9DCA	poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Alpha - Gellhorn	-5294.7	3565.4	65.9	319C9DCA	place;map:82C00A27+32					
+Posto de Gasolina Arrow - Aeroporto Internacional de Vice City	-1592.0	-666.2	2.9	81C5940C	poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Arrow - Areias Poentes	-321.3	4232.3	6.0	A9966550	poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Arrow - Belville	-781.3	2837.6	8.3	8F0B7B84	poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Arrow - Distrito Decor	-24.2	2220.0	2.1	65D3F508	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Arrow - Hamlet	-2361.4	-3480.9	7.1	D8EB98B7	place;poi;map:2A51293D+24,82C00A27+32	21	04040400			
+Posto de Gasolina Arrow - La Perle	-985.0	1598.7	3.7	703C5556	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Arrow - Port Gellhorn	-6342.6	3516.9	8.6	4E0AC656	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Eager Beaver	-6330.9	2775.2	10.8	416906E5	place;poi;map:2A51293D+24,82C00A27+32	21	04040400			
+Posto de Gasolina Globe Oil - Grayson	-5765.9	6619.7	16.1	E5684FA7	poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Globe Oil - Hamlet	-2806.1	-3423.0	5.3	E2C4E447	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Globe Oil - Transversal	-755.5	669.5	4.8	3AE6E36C	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Globe Oil - Watson Bay	-4827.0	-3392.8	2.0	ABC6D5AF	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina LTD - Capri	-6864.8	544.1	2.0	CC3CE918	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina LTD - Hamlet	-2584.0	-3035.1	10.1	82C00A27	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina LTD - Ocean Beach	1625.2	132.9	3.3	30CE78E8	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Oyster Point	-6547.9	3122.1	2.2	C1A1B68D	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina RON - Balsero	-2058.7	1134.2	6.7	D7808F62	poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina RON - Balsero	-2759.0	916.8	5.2	87A59AB5	poi;map:2A51293D+24,82C00A27+32	21	04040400			
+Posto de Gasolina RON - Bayside	-68.9	1928.4	4.1	75ED3ED9	place;poi;map:2A51293D+24,75489175+32	21	04040400			
+Posto de Gasolina RON - Lado Sul	-1695.7	-1755.1	6.5	CE97CF8F	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina RON - Little Cuba	-1057.0	203.8	4.5	86D0668B	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina RON - Salton	-1979.5	176.8	3.4	1126D213	place;poi;map:2A51293D+24,82C00A27+32	21	04040400			
+Posto de Gasolina RON - Washington Beach	1647.1	1745.2	5.0	8EC35AFD	poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Redshaw's	-3155.3	6972.4	139.8	7F8291F9	poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Vargo's	-881.8	884.3	4.1	2FB322A6	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Xero - Ambrosia	-2659.5	4158.6	24.3	3DCF7126	place;poi;map:2A51293D+24,82C00A27+32	21	04040400			
+Posto de Gasolina Xero - Areias Poentes	159.2	4040.7	3.6	1BBE2197	place;poi;map:2A51293D+24,75489175+32	21	04040400			
+Posto de Gasolina Xero - Belville	-1421.1	2522.9	13.7	19BA6D91	place;poi;map:2A51293D+24,82C00A27+32	21	04040400			
+Posto de Gasolina Xero - Capri	-6529.6	-200.6	11.2	5697997A	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Xero - Grassrivers	-4099.9	-2380.0	25.6	74905F5C	place;poi;map:2A51293D+24,82C00A27+32	21	04040400			
+Posto de Gasolina Xero - Grassrivers	-6229.5	-761.2	8.5	17910A77	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Xero - Hamlet	-3255.6	-2954.5	7.7	D966590E	place;poi;map:2A51293D+24,82C00A27+32	21	04040400			
+Posto de Gasolina Xero - La Perle	-647.3	1913.6	3.9	9D1ACCC2	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Xero - Lado Sul	-1672.0	-2190.2	5.2	9D3E227C	place;poi;map:2A51293D+24,82C00A27+32	21	04040400			
+Posto de Gasolina Xero - Millport	-1275.9	6350.8	68.9	390EB03E	poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Xero - Pântano Buckskin	-3560.0	834.5	7.1	8909DFDF	poi;map:2A51293D+24,82C00A27+32	21	04040400			
+Posto de Gasolina Xero - Pântano Buckskin	-3634.5	750.9	2.9	9AC9035D	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Xero - Rockridge	-1302.8	985.6	3.3	2340C15D	place;poi;map:2A51293D+24,82C00A27+32	21	04040400			
+Posto de Gasolina Xero - Salton	-1567.8	-75.6	3.3	C7A7D91B	place;poi;map:2A51293D+24,82C00A27+32	21	04040400			
+Posto de Gasolina Xero - Southwind	-6393.8	-6403.9	3.2	CB77E8CA	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Xero - Sul do Distrito Kelly	-4488.6	224.2	12.6	4F734575	poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Xero - Sul do Distrito Kelly	-5319.5	1114.4	58.3	4F734575	place;map:82C00A27+32					
+Posto de Gasolina Xero - Tequesta	-1081.7	-897.5	2.8	814F47AF	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Xero - Transversal	-713.9	1145.2	2.1	6E46AB3B	place;poi;map:2A51293D+24	21	04040400			
+Posto de Gasolina Xero - Washington Beach	939.3	2909.1	7.4	4320775C	poi;map:2A51293D+24	21	04040400			
+Posto de gasolina da Loja Rural de Emerald Springs	-3986.7	2123.4	7.2	6D8766A4	place;map:82C00A27+32					
+Postão de Gasolina Randy's	-4849.5	-3373.8	4.1	AA369FCC	place;poi;map:2A51293D+24,B1B87B00+32	21	04040400			

@@ -1,0 +1,15 @@
+# inZOI Smart Zoi style hidden inner monologue
+name: leonida_witness_inner_monologue
+description: Nearby locals form a private inner monologue weighing their instincts and motives when an assault happens.
+eventCriteria:
+  eventType: assault
+response:
+  type: npc_thought
+  content: "You just saw {{ event.text }}. Privately weigh whether to stay quiet, steer clear of {{ player.name }}, or tip someone off later."
+  targetScope: nearby
+  nearbyRadius: 20
+audience: nearby_npcs
+enabled: true
+probability: 0.65
+cooldownSeconds: 90
+priority: 2
