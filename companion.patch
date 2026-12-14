@@ -1,0 +1,609 @@
+diff -ruN a/actions.go b/actions.go
+--- a/companion/actions.go
++++ b/companion/actions.go
+@@ -972,6 +972,13 @@
+ 	t0 := time.Now()
+ 	msg := a.run(s, n, params)
+ 	delete(params, "_forced")
++	if why := params["_failed"]; why != "" { // it didn't happen: not noted as done, and it may be tried again
++		phoneActMu.Lock()
++		delete(phoneActLast, "act|"+sig)
++		phoneActMu.Unlock()
++		publish("action", n.Name, n.Name+": "+a.Name+" didn't happen: "+why, nil)
++		return
++	}
+ 	noteDone(n.Key, a.Name, params)
+ 	vars := map[string]any{"actor": actorInfo(n.ID), "player": playerInfo(), "params": params, "npc": actorInfo(n.ID)}
+ 	if a.File.Notification != "" {
+diff -ruN a/config.go b/config.go
+--- a/companion/config.go
++++ b/companion/config.go
+@@ -1012,6 +1012,9 @@
+ 			}
+ 		}
+ 	}
++	if versionLess(c.ConfigVersion, "2.1.21") {
++		c.PairedAnims = fixPairedList(c.PairedAnims) // the game's own hug, kiss and handshake
++	}
+ 	if c.PocketTTSPort == 0 { // (2.1.14) Pocket-TTS's settings
+ 		c.PocketTTSPort, c.PocketTTSClone, c.PocketTTSThreads = 8891, true, 2
+ 	}
+diff -ruN a/dialogue.go b/dialogue.go
+--- a/companion/dialogue.go
++++ b/companion/dialogue.go
+@@ -617,6 +617,7 @@
+ 	}
+ 	speech = varyOpener(n, tameSpanish(n, tameFillers(n, speech)))
+ 	speech = stripSpokenNumber(n, speech, action) // (2.0.61) numbers only through the contact actions
++	written := speech                             // with every beat still in it
+ 	speech = capRoleplay(n, speech)               // (1.31) balanced asterisks; a beat only now and then
+ 	if strings.TrimSpace(speech) == "" {
+ 		return
+@@ -663,6 +664,16 @@
+ 	if (action == "" || strings.EqualFold(action, "NONE")) && target == "player" && !onPhone && agreesToComeAlong(n, p, trigger, speech) {
+ 		action, params = "FollowPlayer", map[string]string{} // (1.27) "okay, lead the way" is a yes to following
+ 	}
++	if (action == "" || strings.EqualFold(action, "NONE")) && target == "player" && !onPhone && !selfTalk && !combat {
++		if an := pairedFromLine(trigger, written); an != "" { // you kissed them and they kissed back, in words only
++			for _, x := range acts {
++				if x.Name == "PairedAnimWithPlayer" {
++					docWrite("paired", n.Name+" does it in their line without an ACTION: "+an)
++					action, params = x.Name, map[string]string{"anim": an}
++				}
++			}
++		}
++	}
+ 	// (2.0.6) a meet/visit/ride/plan action shouldn't fire on a line that's actually turning it down
+ 	meetActs := map[string]bool{"meetplayer": true, "visitplayer": true, "pickupplayer": true, "planmeetup": true}
+ 	if action != "" && meetActs[strings.ToLower(action)] && soundsLikeDecline(speech) {
+diff -ruN a/paired_test.go b/paired_test.go
+--- a/companion/paired_test.go
++++ b/companion/paired_test.go
+@@ -0,0 +1,154 @@
++package main
++
++import (
++	"strings"
++	"testing"
++	"time"
++)
++
++// two-person animations are for adults only
++func TestPairedAgeOK(t *testing.T) {
++	npcMu.Lock()
++	for id, age := range map[string]int{"pair-17": 17, "pair-18": 18, "pair-30": 30} {
++		npcs[id] = &NPC{ID: id, Key: id, Name: id, Age: age}
++	}
++	npcMu.Unlock()
++	defer func() {
++		npcMu.Lock()
++		defer npcMu.Unlock()
++		for _, id := range []string{"pair-17", "pair-18", "pair-30"} {
++			delete(npcs, id)
++		}
++	}()
++	for id, want := range map[string]bool{"player": true, "pair-17": false, "pair-18": true, "pair-30": true, "pair-nobody": false} {
++		if got := pairedAgeOK(id) == ""; got != want {
++			t.Errorf("%s: allowed %v, want %v (%s)", id, got, want, pairedAgeOK(id))
++		}
++	}
++}
++
++// the names reach the list the AI reads, and the words people use find the right one
++func TestPairedOffered(t *testing.T) {
++	old := C().PairedAnims
++	updateConfig(func(c *Config) {
++		c.PairedAnims = "hug | d | a | d | b\nkiss on the cheek | d | a | d | b\nkiss | d | a | d | b\npassionate kiss | d | a | d | b\nlong kiss | d | a | d | b | 0.59 | 0.05 | 180 | 0 | 0 | a2 | b2"
++	})
++	const key = "pairedanimwithplayer"
++	paMu.Lock()
++	have, known, asked := paHave, paKnown, paAsked
++	paHave, paKnown, paAsked = map[uint32]bool{joaat("d"): true}, true, time.Now()
++	paMu.Unlock()
++	regMu.Lock()
++	was, had := registry[key]
++	if registry == nil {
++		registry = map[string]*ActionDef{}
++	}
++	registry[key] = &ActionDef{Name: "PairedAnimWithPlayer", Params: `{"anim": "which one (the list in the description)"}`}
++	regMu.Unlock()
++	defer func() {
++		updateConfig(func(c *Config) { c.PairedAnims = old })
++		paMu.Lock()
++		paHave, paKnown, paAsked = have, known, asked
++		paMu.Unlock()
++		regMu.Lock()
++		if delete(registry, key); had {
++			registry[key] = was
++		}
++		regMu.Unlock()
++	}()
++	offerPaired(pairedNames())
++	if l := actionListText([]*ActionDef{actionByName("PairedAnimWithPlayer")}); !strings.Contains(l, "one of: hug, kiss on the cheek, kiss, passionate kiss, long kiss (") {
++		t.Errorf("the AI reads: %s", l)
++	}
++	if a, _ := findPaired("long kiss"); a.ThenA != "a2" || a.ThenB != "b2" {
++		t.Errorf("goes on with %q / %q", a.ThenA, a.ThenB)
++	}
++	if a, _ := findPaired("kiss"); a.ThenA != "" {
++		t.Errorf("a plain kiss goes on with %q", a.ThenA)
++	}
++	for say, want := range map[string]string{"kiss": "kiss", "Passionate Kiss": "passionate kiss", "a passionate kiss": "passionate kiss",
++		"deep kiss": "passionate kiss", "kiss on the cheek": "kiss on the cheek", "cheek": "kiss on the cheek", "long kiss": "long kiss", "a long deep kiss": "long kiss", "make out": "long kiss", "hug": "hug", "a kiss": "kiss"} {
++		if a, ok := findPaired(say); !ok || a.Name != want {
++			t.Errorf("%q gives %q, want %q", say, a.Name, want)
++		}
++	}
++}
++
++// a kiss written only in words: both the player's line and their own beat have to do it
++func TestPairedFromLine(t *testing.T) {
++	for _, c := range []struct{ you, they, want string }{
++		{"*I pull her into a deep kiss*", "*goes up on her toes into it, kissin' him back slow an' deep till she finally breaks off* Mm. Okay, damn. *smoothes his collar down*", "passionate kiss"},
++		{"One more kiss", "*kisses him quick* There.", "kiss"},
++		{"Gimme a real long kiss", "*kisses him, hand at the back of his neck*", "long kiss"},
++		{"*I kiss her on the cheek*", "*smiles, kisses him back*", "kiss on the cheek"},
++		{"come here, gimme a hug", "*hugs him tight* Missed you.", "hug"},
++		{"*I pull her into a deep kiss*", "*turns her face away before he can kiss her* Not here.", ""},
++		{"*I kiss her*", "*doesn't kiss him back*", ""},
++		{"kiss me", "Kiss you? In front of all these folks?", ""},
++		{"nice weather", "*kisses her fingers at the food*", ""},
++	} {
++		if got := pairedFromLine(c.you, c.they); got != c.want {
++			t.Errorf("%q / %q gives %q, want %q", c.you, c.they, got, c.want)
++		}
++	}
++}
++
++// a question that can't be sent doesn't use up the wait, and an empty answer isn't an answer
++func TestPairedAskedOnlyWhenSent(t *testing.T) {
++	paMu.Lock()
++	have, known, asked := paHave, paKnown, paAsked
++	paHave, paKnown, paAsked = map[uint32]bool{}, false, time.Time{}
++	paMu.Unlock()
++	defer func() {
++		paMu.Lock()
++		paHave, paKnown, paAsked = have, known, asked
++		paMu.Unlock()
++	}()
++	if gameActive() {
++		t.Skip("a game is running")
++	}
++	pairedAvailable()
++	onAnimDicts([]byte(`{"t":"animdicts","have":[]}`))
++	paMu.Lock()
++	defer paMu.Unlock()
++	if !paAsked.IsZero() || paKnown {
++		t.Errorf("asked %v, known %v", paAsked, paKnown)
++	}
++}
++
++// an animation that didn't play isn't told to the AI as done
++func TestPairedFailedNoted(t *testing.T) {
++	prm := map[string]string{"anim": "kiss"}
++	if pairedFailed(prm, "too far") != "" || prm["_failed"] != "too far" {
++		t.Errorf("params %v", prm)
++	}
++}
++
++func TestKissFaces(t *testing.T) {
++	for n, want := range map[string]int{"kiss": 1, "passionate kiss": 2, "long kiss": 2, "kiss on the cheek": 0, "hug": 0} {
++		if got := kissFaces(n); got != want {
++			t.Errorf("%s: %d, want %d", n, got, want)
++		}
++	}
++}
++
++// the three wrong lines of the 2.1.16 catalog are put right once; a list of your own stays yours
++func TestFixPairedList(t *testing.T) {
++	old := "# mine\n" + stalePaired["hug"] + "\n" + stalePaired["kiss"] + "\nslap | x | y | x | z\n" + stalePaired["handshake"]
++	got := fixPairedList(old)
++	for _, n := range []string{"hug", "kiss", "handshake", "long kiss", "fist bump"} {
++		if strings.Count("\n"+got, "\n"+n+" | ") != 1 {
++			t.Errorf("%s: %s", n, got)
++		}
++	}
++	if strings.Contains(got, "0x2534f4cb") || !strings.Contains(got, "slap | x | y") || !strings.HasPrefix(got, "# mine") {
++		t.Errorf("fixed: %s", got)
++	}
++	if again := fixPairedList(got); again != got {
++		t.Errorf("a second time changes it: %s", again)
++	}
++	mine := "hug | a | b | a | c | 1 | 0 | 180 | 0 | 0"
++	if got := fixPairedList(mine); got != mine {
++		t.Errorf("yours: %s", got)
++	}
++}
+diff -ruN a/pairedanim.go b/pairedanim.go
+--- a/companion/pairedanim.go
++++ b/companion/pairedanim.go
+@@ -3,7 +3,9 @@
+ import (
+ 	"encoding/json"
+ 	"fmt"
++	"math"
+ 	"net/http"
++	"regexp"
+ 	"strconv"
+ 	"strings"
+ 	"sync"
+@@ -16,7 +18,8 @@
+ // (the argument block that mod verified for this build). ViceNet does this itself: the mod is not needed.
+ //
+ // The list is on the Settings page, one per line: name | dict A | clip A | dict B | clip B | forward m | side m |
+-// heading° | loop 0/1 | ms. A is the one who starts it, B the other (the player in PairedAnimWithPlayer). Only the
++// heading° | loop 0/1 | ms [| then clip A | then clip B | forward | side | heading]. The last five are for one that lasts:
++// the clips that go on in a loop until the player moves, and where the two stand in them. A is the one who starts it, B the other (the player in PairedAnimWithPlayer). Only the
+ // lines whose animation dictionaries this game actually has are offered (checked in the game at start).
+ // The Paired Anim Player mod is the way to find and test new pairs: what works there, add here.
+ 
+@@ -24,10 +27,15 @@
+ // anim.rpf): 32 two-person and social animations, dictionaries and clips as 0x hashes. The 2.0.21 list (GTA V
+ // dictionary names) is kept as oldPairedAnims, only to recognise an unchanged list when updating.
+ const defaultPairedAnims = `# GTA VI 1.0.2.1 catalog (RageMC, ViceNet PR #3). name | dict A | clip A | dict B | clip B | forward m | side m | heading | loop | ms
+-hug | 0x2534f4cb | 0x0f70aa24 | 0x2534f4cb | 0x49586478 | 0.65 | 0 | 180 | 0 | 4533
++hug | scripted@non_interactive_events@interaction@close_goodbye@warm-embrace@generic@stand@1m_1f | action_ped_01 | scripted@non_interactive_events@interaction@close_goodbye@warm-embrace@generic@stand@1m_1f | action_ped_00 | 0.51 | 0.06 | 180 | 0 | 0
+ sidehug | 0x65d46c10 | 0xabb1be67 | 0x65d46c10 | 0x9f257afb | 0.65 | 0 | 0 | 0 | 4333
+ arm around | 0x2534f4cb | 0x728fdc11 | 0x2534f4cb | 0xcd971e5e | 0.65 | 0 | 0 | 0 | 4533
+-kiss | 0x2534f4cb | 0x7fe29201 | 0x2534f4cb | 0x459f350e | 0.60 | 0 | 180 | 0 | 4533
++kiss | gameplay@locomotion@female_character@interactions@lucia@relationship@with_jason@kissing@tender_kiss | lucia_0_intro_action | gameplay@locomotion@female_character@interactions@lucia@relationship@with_jason@kissing@tender_kiss | jason_0_intro_action | 0.85 | 0 | 180 | 0 | 0
++kiss on the cheek | scripted@non_interactive_events@interaction@prototype@close_goodbye@kiss-cheek@stand@1m_1f | action_ped_01 | scripted@non_interactive_events@interaction@prototype@close_goodbye@kiss-cheek@stand@1m_1f | action_ped_00 | 0.80 | 0.06 | 180 | 0 | 0
++passionate kiss | gameplay@locomotion@female_character@interactions@lucia@relationship@with_jason@kissing@passionate_kiss | lucia_0_intro_action | gameplay@locomotion@female_character@interactions@lucia@relationship@with_jason@kissing@passionate_kiss | jason_0_intro_action | 0.96 | 0 | 180 | 0 | 0
++long kiss | gameplay@locomotion@female_character@interactions@lucia@relationship@with_jason@hold@kissing@passionate_kiss@var01 | lucia_0_intro_action | gameplay@locomotion@female_character@interactions@lucia@relationship@with_jason@hold@kissing@passionate_kiss@var01 | jason_0_intro_action | 0.59 | 0.05 | 180 | 0 | 0 | lucia_0_action_loop | jason_0_action_loop | 0.27 | 0.07 | 188
++supportive hug | gameplay@locomotion@female_character@interactions@lucia@relationship@with_jason@supportive_hug@var01 | lucia_0_intro_action | gameplay@locomotion@female_character@interactions@lucia@relationship@with_jason@supportive_hug@var01 | jason_0_intro_action | 0.91 | 0 | 180 | 0 | 0
++fist bump | gameplay@locomotion@female_character@interactions@lucia@relationship@with_jason@paired_fist_bump | lucia_0_intro_action | gameplay@locomotion@female_character@interactions@lucia@relationship@with_jason@paired_fist_bump | jason_0_intro_action | 0.70 | 0 | 180 | 0 | 0
+ slap | 0xc59f8ec2 | 0x3f3cd86f | 0xc59f8ec2 | 0xf350115d | 0.95 | 0 | 180 | 0 | 1667
+ headbutt | 0x07375895 | 0x94f7e7f7 | 0x07375895 | 0x5780aa31 | 0.95 | 0 | 180 | 0 | 2333
+ chestbump | 0x9e4b173b | 0xc6725852 | 0x9e4b173b | 0x4eef1d9b | 0.95 | 0 | 180 | 0 | 3500
+@@ -35,7 +43,7 @@
+ pose | 0x65d46c10 | 0x32a9e14b | 0x65d46c10 | 0xd593a781 | 1.00 | 0 | 0 | 0 | 3400
+ staredown | 0x2534f4cb | 0x1007524d | 0x2534f4cb | 0x6b8f2977 | 1.00 | 0 | 180 | 0 | 4500
+ flip off | 0x65d46c10 | 0xaaa8d181 | 0x65d46c10 | 0xd174fc16 | 1.40 | 0 | 180 | 0 | 3400
+-handshake | 0x0121b1a3 | 0x2446f1b3 | 0x0121b1a3 | 0x2446f1b3 | 1.10 | 0 | 180 | 0 | 3000
++handshake | scripted@non_interactive_events@gang@greet_handshake@elaborate@stand@2_male | action_2_male_ped_01 | scripted@non_interactive_events@gang@greet_handshake@elaborate@stand@2_male | action_2_male_ped_00 | 0.46 | -1.41 | -88 | 0 | 0
+ thumbs up | 0x2534f4cb | 0x8c471d5b | 0x2534f4cb | 0x8c471d5b | 1.40 | 0 | 180 | 0 | 1700
+ peace sign | 0x2534f4cb | 0x6cf52f91 | 0x2534f4cb | 0x6cf52f91 | 1.40 | 0 | 180 | 0 | 1700
+ heart hands | 0x2534f4cb | 0xc19a24e5 | 0x2534f4cb | 0xc19a24e5 | 1.40 | 0 | 180 | 0 | 1700
+@@ -65,6 +73,41 @@
+ headbutt | melee@unarmed@streamed_variations | plyr_takedown_front_headbutt | melee@unarmed@streamed_variations | victim_takedown_front_headbutt | 1.0 | 0 | 180 | 0 | 0
+ slap | melee@unarmed@streamed_variations | plyr_takedown_front_slap | melee@unarmed@streamed_variations | victim_takedown_front_slap | 1.0 | 0 | 180 | 0 | 0`
+ 
++// what three lines of the 2.1.16 catalog were: "hug" and "kiss" are poses from the phone-selfie pack (two people side by
++// side for a photo), "handshake" is one person's dismissive wave. fixPairedList puts the game's own pairs in their place.
++var stalePaired = map[string]string{
++	"hug":       "hug | 0x2534f4cb | 0x0f70aa24 | 0x2534f4cb | 0x49586478 | 0.65 | 0 | 180 | 0 | 4533",
++	"kiss":      "kiss | 0x2534f4cb | 0x7fe29201 | 0x2534f4cb | 0x459f350e | 0.60 | 0 | 180 | 0 | 4533",
++	"handshake": "handshake | 0x0121b1a3 | 0x2446f1b3 | 0x0121b1a3 | 0x2446f1b3 | 1.10 | 0 | 180 | 0 | 3000",
++}
++
++// fixPairedList: those three lines, where they're still as they came, become the game's own hug, kiss and handshake, and
++// the other real pairs are added after them. Lines you changed stay as they are.
++func fixPairedList(cur string) string {
++	def, have := map[string]string{}, map[string]bool{}
++	for _, l := range strings.Split(defaultPairedAnims, "\n") {
++		def[strings.TrimSpace(strings.Split(l, "|")[0])] = l
++	}
++	lines, last := strings.Split(cur, "\n"), -1
++	for i, l := range lines {
++		n := strings.TrimSpace(strings.Split(l, "|")[0])
++		have[strings.ToLower(n)] = true
++		if s := stalePaired[n]; s != "" && strings.TrimSpace(l) == s {
++			lines[i], last = def[n], i
++		}
++	}
++	if last < 0 {
++		return cur
++	}
++	var add []string
++	for _, n := range []string{"kiss on the cheek", "passionate kiss", "long kiss", "supportive hug", "fist bump"} {
++		if !have[n] {
++			add = append(add, def[n])
++		}
++	}
++	return strings.Join(append(lines[:last+1:last+1], append(add, lines[last+1:]...)...), "\n")
++}
++
+ type pairedAnim struct {
+ 	Name           string
+ 	DictA, ClipA   string
+@@ -72,6 +115,9 @@
+ 	Fwd, Side, Hdg float64
+ 	Loop           bool
+ 	Ms             int
++	ThenA, ThenB   string // 11th and 12th field: the clips that go on in a loop after these, until the player moves
++	// where A stands from B in them: 13th to 15th field (forward, side, heading)
++	ThenFwd, ThenSide, ThenHdg float64
+ }
+ 
+ var (
+@@ -105,6 +151,9 @@
+ 			return d
+ 		}
+ 		a := pairedAnim{Name: strings.ToLower(f[0]), DictA: f[1], ClipA: f[2], DictB: f[3], ClipB: f[4], Fwd: num(5, 1), Side: num(6, 0), Hdg: num(7, 180), Loop: num(8, 0) != 0, Ms: int(num(9, 0))}
++		if len(f) > 11 {
++			a.ThenA, a.ThenB, a.ThenFwd, a.ThenSide, a.ThenHdg = f[10], f[11], num(12, a.Fwd), num(13, a.Side), num(14, a.Hdg)
++		}
+ 		if a.DictB == "" {
+ 			a.DictB = a.DictA
+ 		}
+@@ -128,13 +177,19 @@
+ func pairedAvailable() []pairedAnim {
+ 	all := pairedAnims()
+ 	paMu.Lock()
+-	ask := time.Since(paAsked) > 90*time.Second
++	every := 90 * time.Second
++	if !paKnown {
++		every = 2 * time.Second // no answer yet: the question may have been lost
++	}
++	// only a question that really goes out counts: the first one came while the game was still loading, was
++	// never sent, and the next had to wait 90 s; until then every paired animation was dropped without a word
++	ask := time.Since(paAsked) > every && gameActive()
+ 	if ask {
+ 		paAsked = time.Now()
+ 	}
+ 	known := paKnown
+ 	paMu.Unlock()
+-	if ask && gameActive() {
++	if ask {
+ 		var hs []string
+ 		seen := map[uint32]bool{}
+ 		for _, a := range all {
+@@ -167,8 +222,8 @@
+ 	var r struct {
+ 		Have []uint32 `json:"have"`
+ 	}
+-	if json.Unmarshal(line, &r) != nil {
+-		return
++	if json.Unmarshal(line, &r) != nil || len(r.Have) == 0 {
++		return // none at all: the game is still loading; asked again
+ 	}
+ 	paMu.Lock()
+ 	for _, h := range r.Have {
+@@ -178,16 +233,7 @@
+ 	paKnown = true
+ 	paMu.Unlock()
+ 	// the AI is offered only the ones this game has
+-	if names := pairedNames(); names != "" {
+-		for _, d := range actionDefs {
+-			switch d.Name {
+-			case "PairedAnimWithPlayer":
+-				d.Params = `{"anim": "one of: ` + names + `"}`
+-			case "PairedAnimWithPerson":
+-				d.Params = `{"anim": "one of: ` + names + `", "target": "who, someone right next to you (not the player)"}`
+-			}
+-		}
+-	}
++	offerPaired(pairedNames())
+ 	if first {
+ 		var names []string
+ 		for _, a := range pairedAvailable() {
+@@ -208,22 +254,47 @@
+ func findPaired(name string) (pairedAnim, bool) {
+ 	name = strings.ToLower(strings.TrimSpace(name))
+ 	av := pairedAvailable()
++	for i := 0; i < 25 && len(av) == 0 && gameActive(); i++ { // the game hasn't said yet which it has: up to 5 s
++		time.Sleep(200 * time.Millisecond)
++		av = pairedAvailable()
++	}
+ 	for _, a := range av {
+ 		if a.Name == name {
+ 			return a, true
+ 		}
+ 	}
+-	for _, a := range av {
+-		if name != "" && (strings.Contains(a.Name, name) || strings.Contains(name, a.Name)) {
+-			return a, true
++	// other words for the same thing, then the longest name that fits ("a passionate kiss" isn't "kiss")
++	for _, w := range [][2]string{{"long", "long kiss"}, {"lasting", "long kiss"}, {"make out", "long kiss"}, {"making out", "long kiss"}, {"makeout", "long kiss"},
++		{"passion", "passionate kiss"}, {"deep", "passionate kiss"}, {"french", "passionate kiss"}, {"make out", "passionate kiss"}, {"long kiss", "passionate kiss"}} {
++		if strings.Contains(name, w[0]) {
++			for _, a := range av {
++				if a.Name == w[1] {
++					return a, true
++				}
++			}
+ 		}
+ 	}
++	best := -1
++	for i, a := range av {
++		if name != "" && (strings.Contains(a.Name, name) || strings.Contains(name, a.Name)) && (best < 0 || len(a.Name) > len(av[best].Name)) {
++			best = i
++		}
++	}
++	if best >= 0 {
++		return av[best], true
++	}
+ 	return pairedAnim{}, false
+ }
+ 
+ // playPaired: mover is lined up in front of anchor; mover plays the A half (they start it), anchor the B half.
+ func playPaired(a pairedAnim, anchor, mover string) error {
+ 	req, ch := newReq()
++	then := func(c string) string {
++		if c == "" {
++			return "0"
++		}
++		return strconv.FormatUint(uint64(animHash(c)), 10)
++	}
+ 	loop := "0"
+ 	if a.Loop {
+ 		loop = "1"
+@@ -231,8 +302,9 @@
+ 	sendCmd("PAIR", req, anchor, mover,
+ 		strconv.FormatUint(uint64(animHash(a.DictB)), 10), strconv.FormatUint(uint64(animHash(a.ClipB)), 10),
+ 		strconv.FormatUint(uint64(animHash(a.DictA)), 10), strconv.FormatUint(uint64(animHash(a.ClipA)), 10),
+-		strconv.Itoa(int(a.Fwd*100)), strconv.Itoa(int(a.Side*100)), strconv.Itoa(int(a.Hdg)), loop, strconv.Itoa(a.Ms))
+-	b, err := awaitReply(req, ch, 5*time.Second)
++		strconv.Itoa(int(math.Round(a.Fwd*100))), strconv.Itoa(int(math.Round(a.Side*100))), strconv.Itoa(int(a.Hdg)), loop, strconv.Itoa(a.Ms), then(a.ThenB), then(a.ThenA),
++		strconv.Itoa(int(math.Round(a.ThenFwd*100))), strconv.Itoa(int(math.Round(a.ThenSide*100))), strconv.Itoa(int(a.ThenHdg)), strconv.Itoa(kissFaces(a.Name)))
++	b, err := awaitReply(req, ch, 8*time.Second) // the plugin answers once it has seen both playing it
+ 	if err != nil {
+ 		return err
+ 	}
+@@ -256,12 +328,20 @@
+ 			run: func(s *Snapshot, n NPC, prm map[string]string) string {
+ 				a, ok := findPaired(prm["anim"])
+ 				me, here := s.ped(n.ID)
+-				if !ok || !here || s.distToPlayer(me) > 4 {
+-					return ""
++				if !ok {
++					return pairedFailed(prm, "no animation called \""+prm["anim"]+"\" in this game (or the game hasn't listed them yet)")
++				}
++				if !here {
++					return pairedFailed(prm, "they aren't here")
++				}
++				if d := s.distToPlayer(me); d > 4 {
++					return pairedFailed(prm, fmt.Sprintf("too far from the player (%.1f m, 4 at most)", d))
++				}
++				if why := pairedAgeOK(n.ID); why != "" {
++					return pairedFailed(prm, a.Name+" with the player refused: "+why)
+ 				}
+ 				if err := playPaired(a, "player", n.ID); err != nil {
+-					docWrite("paired", a.Name+" with the player failed: "+err.Error())
+-					return ""
++					return pairedFailed(prm, a.Name+" with the player: "+err.Error())
+ 				}
+ 				return n.Name + ": " + a.Name
+ 			}},
+@@ -282,6 +362,12 @@
+ 				if dx, dy := me.X-t.X, me.Y-t.Y; dx*dx+dy*dy > 16 {
+ 					return ""
+ 				}
++				for _, id := range []string{n.ID, t.ID} {
++					if why := pairedAgeOK(id); why != "" {
++						docWrite("paired", a.Name+" refused: "+why)
++						return ""
++					}
++				}
+ 				if err := playPaired(a, t.ID, n.ID); err != nil {
+ 					docWrite("paired", a.Name+" failed: "+err.Error())
+ 					return ""
+@@ -385,3 +471,112 @@
+ 		ok(w, map[string]any{"paired_anims": C().PairedAnims, "count": len(pairedAnims())})
+ 	})
+ }
++
++// pairedAgeOK: "" when this person may take part in a two-person animation, else why not. Anyone known to be
++// under 18 is refused here already; the plugin checks both bodies right before it plays (adults only, fails closed).
++func pairedAgeOK(id string) string {
++	if id == "" || id == "player" {
++		return ""
++	}
++	n := getNPC(id)
++	if n == nil {
++		return "nobody known"
++	}
++	if n.Age > 0 && n.Age < 18 || n.Quick != nil && n.Quick.Age > 0 && n.Quick.Age < 18 || ageOf(*n) < 18 {
++		return "adults only"
++	}
++	return ""
++}
++
++// offerPaired puts the animations this game has into what the AI reads about the two actions. The actions in
++// use are the registry's own copies (made from the actions\*.yaml files), so changing actionDefs alone never reached
++// a prompt: the AI read "which one (the list in the description)", no list, and nearly always said "kiss".
++func offerPaired(names string) {
++	if names == "" {
++		return
++	}
++	one := "one of: " + names
++	if strings.Contains(names, "passionate kiss") {
++		one += " (kiss = short and tender, passionate kiss = deep, some seconds"
++		if strings.Contains(names, "long kiss") {
++			one += ", long kiss = a deep one that goes on until the player moves away"
++		}
++		one += ": take the one that fits what you say)"
++	}
++	params := map[string]string{
++		"PairedAnimWithPlayer": fmt.Sprintf(`{"anim": %q}`, one),
++		"PairedAnimWithPerson": fmt.Sprintf(`{"anim": %q, "target": "who, someone right next to you (not the player)"}`, one),
++	}
++	regMu.Lock()
++	defer regMu.Unlock()
++	for _, d := range actionDefs {
++		if p := params[d.Name]; p != "" {
++			d.Params = p
++		}
++	}
++	for name, p := range params {
++		if d := registry[strings.ToLower(name)]; d != nil && d.Params != p {
++			c := *d // a copy: a prompt being written may hold the old one
++			c.Params = p
++			registry[strings.ToLower(name)] = &c
++		}
++	}
++}
++
++// pairedFailed: the animation didn't play. runAction then says so instead of noting it as done (which told the
++// AI it had happened, and held the same animation back for 45 s).
++func pairedFailed(prm map[string]string, why string) string {
++	if prm != nil {
++		prm["_failed"] = why
++	}
++	docWrite("paired", "not played: "+why)
++	return ""
++}
++
++var (
++	beatRe     = regexp.MustCompile(`\*[^*]+\*`)
++	kissRe     = regexp.MustCompile(`(?i)\b(kiss(es|ed|ing|in)?|smooch(es|ing)?|mak(e|es|ing|in)'? out)\b`)
++	deepKissRe = regexp.MustCompile(`(?i)\b(deep(ly)?|passionate(ly)?|slow(ly)?|hard|french|tongue)\b`)
++	longKissRe = regexp.MustCompile(`(?i)\b(long(er)?|don'?t stop|keeps? (on )?kissin?g?|mak(e|es|ing|in)'? out)\b`)
++	hugRe      = regexp.MustCompile(`(?i)\b(hug(s|ged|ging|gin)?|embrac(e|es|ed|ing))\b`)
++	beatNoRe   = regexp.MustCompile(`(?i)\b(no|not|never|almost|nearly|instead|stops|blows?|blowin|blowing|push(es)?|shoves?|dodges?|ducks?|avoids?|refuses?|turns (her|his|their) (head|face|cheek)|leans away|steps (back|away)|\w+n't)\b`)
++)
++
++// pairedFromLine: the player's line kisses or hugs them (or asks for it) and their own *beat* does it too, but
++// they wrote no ACTION line: the animation that fits, "" if none. Both have to say it: a turned-down one stays words.
++func pairedFromLine(player, reply string) string {
++	beats := strings.Join(beatRe.FindAllString(reply, -1), " ")
++	if beats == "" || beatNoRe.MatchString(beats) {
++		return ""
++	}
++	both := player + " " + beats
++	switch {
++	case kissRe.MatchString(player) && kissRe.MatchString(beats):
++		if strings.Contains(strings.ToLower(both), "cheek") {
++			return "kiss on the cheek"
++		}
++		if longKissRe.MatchString(both) {
++			return "long kiss"
++		}
++		if deepKissRe.MatchString(both) {
++			return "passionate kiss"
++		}
++		return "kiss"
++	case hugRe.MatchString(player) && hugRe.MatchString(beats):
++		return "hug"
++	}
++	return ""
++}
++
++// kissFaces: the kissing faces that go with this animation: 2 a deep kiss (the lips open and close while they
++// touch), 1 a soft one (eyes shut, lips puckered), 0 none (a hug; a kiss on the cheek, where only one of them kisses).
++func kissFaces(name string) int {
++	name = strings.ToLower(name)
++	switch {
++	case !strings.Contains(name, "kiss") || strings.Contains(name, "cheek"):
++		return 0
++	case name == "kiss":
++		return 1
++	}
++	return 2
++}
+diff -ruN a/pairedcatalog_test.go b/pairedcatalog_test.go
+--- a/companion/pairedcatalog_test.go
++++ b/companion/pairedcatalog_test.go
+@@ -8,10 +8,10 @@
+ func TestPairedCatalog(t *testing.T) {
+ 	updateConfig(func(c *Config) { c.PairedAnims = defaultPairedAnims })
+ 	l := pairedAnims()
+-	if len(l) != 32 {
++	if len(l) != 37 {
+ 		t.Fatalf("catalog: %d anims", len(l))
+ 	}
+-	if l[0].Name != "hug" || animHash(l[0].DictA) != 0x2534f4cb || animHash(l[0].ClipB) != 0x49586478 || l[0].Ms != 4533 || l[0].Fwd != 0.65 || l[0].Hdg != 180 {
++	if l[0].Name != "hug" || animHash(l[0].DictA) != joaat("scripted@non_interactive_events@interaction@close_goodbye@warm-embrace@generic@stand@1m_1f") || animHash(l[0].ClipB) != joaat("action_ped_00") || l[0].Ms != 0 || l[0].Fwd != 0.51 || l[0].Hdg != 180 {
+ 		t.Fatalf("hug: %+v", l[0])
+ 	}
+ 	// the PR's own file format, pasted as it is
