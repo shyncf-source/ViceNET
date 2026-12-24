@@ -210,6 +210,7 @@ void handStart(const char* req, const Entity& npc, bool give, bool gun, const ch
     if (dist3(ENTITY::GET_ENTITY_COORDS(me, FALSE), ENTITY::GET_ENTITY_COORDS(npc, FALSE)) > HAND_NEAR_M) { handReply(false, "too far apart"); return; }
     if (gun) scpy(j.list, list ? list : "", sizeof j.list);
     for (auto& g : g_pendHolster) if (g.at && g.ped == npc) g.at = 0;  // ShowWeapon's putting away would undo it
+    putAwayStop(npc);
     uint32_t held = gun ? j.gun = handGun(j.giver) : 0;
     if (gun && (!handInList(held, list) || handOwns(j.recv, held))) {
         j.gun = handGunOf(j.giver, list);

@@ -6,6 +6,7 @@
 // what they're wearing and turns on the body's strap adjustment, but runs it for Jason and Lucia only (a check of the
 // model, RVA 0x1786370). Here the same three calls are made for a companion: on while the gun shows, off when it's
 // drawn, in a vehicle, with no long gun and when they stop being a companion. Companions only, never anyone else.
+bool handShort(uint32_t h);  // handover.h
 namespace backgun {
 constexpr uint32_t kPool = 0x0ABBE2E8u, kPoints = 0x0670EC90u;  // weapon objects by id; attach point -> place in the list
 const NhSite kWeapons = {"WEAPONS_OF_PED", 0x050E1520u, {0x89, 0xc8, 0x25, 0x00, 0x00, 0x3e, 0x00, 0x3d, 0x00, 0x00, 0x06, 0x00, 0x75, 0x3a, 0x81, 0xe1, 0xff, 0xff, 0x01, 0x00}, 20};
@@ -193,9 +194,18 @@ bool setStrap(const Entity& ped, bool on, uint64_t gun, bool& changed) {
     } __except (1) { g_strapOff = true; logLine("ViceNet: the gun strap failed: off until the next game start"); }
     return false;
 }
-struct Person { Entity ped; uint64_t since = 0, at = 0, actAt = 0; int shown = 0; bool on = false; int said = 0; uint64_t backAt = 0; int lost = 0; uint32_t seen = 0; uint32_t back[2] = {}, guns[4] = {}, pick = 0; uint64_t pickAt = 0; uint32_t atStrap = 0, next = 0; uint64_t nextAt = 0; };
+struct Person { Entity ped; uint32_t last = 0;  // last: the long gun they had in the hands last (backside.h)
+    uint32_t recent[4] = {};  // the long guns they had in the hands, last one first
+    uint32_t worn = 0;  // the one last seen on the strap with no long gun in the hands
+    uint64_t leftAt = 0;  // since when their gun is only on the left, off the strap
+    uint64_t since = 0, at = 0, actAt = 0; int shown = 0; bool on = false; int said = 0; uint64_t backAt = 0; int lost = 0; uint32_t seen = 0; uint32_t back[2] = {}, guns[4] = {}, pick = 0; uint64_t pickAt = 0; uint32_t atStrap = 0, next = 0; uint64_t nextAt = 0; };
 Person g_people[8];
-// Someone can own two long guns, and the body has a place for each. Only one shows: the one in the strap's place, or the
+// The newest gun ViceNet gave them (or the one they drew last): what the game puts in the strap's place after a load is the oldest.
+uint32_t preferred(const Entity& p, const uint32_t (&back)[2]) {
+    for (auto& k : g_givenGun) if (k.ped.valid() && k.ped == p && k.hash && (k.hash == back[0] || k.hash == back[1])) return k.hash;
+    return 0;
+}
+// Someone can own two long guns, and the body has a place for each. Only one shows: the one they used last, or the
 // only one there is. The other stays theirs, out of sight, also while the first is in their hands.
 uint32_t pickGun(Person& s, const uint32_t (&back)[2], uint32_t atStrap, uint64_t now) {
     for (uint32_t h : back) {
@@ -205,12 +215,30 @@ uint32_t pickGun(Person& s, const uint32_t (&back)[2], uint32_t atStrap, uint64_
     }
     if (now < s.pickAt) return s.pick;
     s.pickAt = now + 100;
-    uint32_t want = atStrap ? atStrap : back[0] ? back[0] : back[1];
+    uint32_t want = s.last && (s.last == back[0] || s.last == back[1]) ? s.last : preferred(s.ped, back);
+    if (!want) want = atStrap ? atStrap : back[0] ? back[0] : back[1];
     if (s.guns[1] && WEAPON::IS_PED_ARMED(s.ped, 4) != FALSE)
         if (uint32_t w = pedWeapon(s.ped)) for (uint32_t h : s.guns) if (h == w) want = w;
     if (want != s.next) { s.next = want; s.nextAt = now; }
     if (want && (!s.pick || now - s.nextAt >= 500)) s.pick = want;  // once it lasts: drawing a gun takes a moment
     return s.pick;
+}
+// With a long gun in the hands, the one that was on the strap stays there until the new one is put away and
+// takes its place. Nothing else comes up on the back meanwhile: not when the strap's own gun is the one drawn, nor another
+// gun of theirs that the game moves into the free place. With a pistol the last long gun stays.
+// Off the strap (the left place) a gun is on its way to it (backside.h): the one on the strap shows meanwhile, else none, so
+// nobody sees it on the wrong side first. Only if it stays there, LEFT_MS later, it shows where it is.
+struct Showing { bool show; uint32_t only; };
+constexpr uint64_t LEFT_MS = 6000;
+Showing whatShows(Person& s, bool foot, bool longInHand, uint32_t hand, uint32_t pick, uint64_t now) {
+    if (longInHand || !pick || s.atStrap) s.leftAt = 0;
+    else if (!s.leftAt) s.leftAt = now;
+    if (!longInHand) {
+        if (s.atStrap) return {foot, s.atStrap};
+        return {foot && pick && now - s.leftAt >= LEFT_MS, pick};
+    }
+    if (s.atStrap && s.atStrap == s.worn && s.atStrap != hand) return {foot, s.atStrap};
+    return {false, pick};
 }
 void strapTick(Person& s, bool want, uint64_t gun, uint64_t now) {
     if (want) {
@@ -261,13 +289,19 @@ void tick() {
         bool foot = !PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE);
         if (uint32_t id = foot && kept < 8 ? wearerId(p) : 0) keep[kept++] = id;
         uint32_t only = pickGun(*s, s->back, s->atStrap, now);
-        bool there = onBack(p, foot, gun, only && now >= s->actAt, only);  // the game may hide it again after an event: shown anew
-        s->seen = foot ? g_seen : 0;
+        uint32_t hand = WEAPON::IS_PED_ARMED(p, 4) != FALSE ? pedWeapon(p) : 0;
+        bool longInHand = hand && !handShort(hand);
+        Showing w = whatShows(*s, foot, longInHand, hand, only, now);
+        bool show = w.show;
+        only = w.only;
+        bool there = onBack(p, show, gun, only && now >= s->actAt, only);  // the game may hide it again after an event: shown anew
+        s->seen = show ? g_seen : 0;
         s->back[0] = g_onBack[0]; s->back[1] = g_onBack[1]; s->atStrap = g_atStrap;
         bool fits = there && g_strapFits;  // no strap across the other shoulder
+        if (fits && show && !longInHand) s->worn = only;
         if (g_acted) {
             s->actAt = now + 100;
-            if (++s->shown <= 6) logLine(foot ? "ViceNet: gun on the back: shown" : "ViceNet: gun on the back: hidden");
+            if (++s->shown <= 6) logLine(show ? "ViceNet: gun on the back: shown" : "ViceNet: gun on the back: hidden");
             else if (s->shown == 200) logLine("ViceNet: gun on the back: the game keeps changing it (200 times)");
         }
         // Should the game still take the gun off their back though it isn't in their hands, the log says so (see keepHook).
@@ -283,7 +317,7 @@ void tick() {
             }
             s->backAt = 0;
         }
-        strapTick(*s, fits && foot, gun, now);
+        strapTick(*s, fits && show, gun, now);
     }
     for (int i = 0; i < 8; ++i) if (g_keep[i] != LONG(keep[i])) g_keep[i] = LONG(keep[i]);
 }

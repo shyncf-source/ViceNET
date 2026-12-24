@@ -961,6 +961,9 @@ uint32_t gunOf(const Entity& p) {
     return 0;
 }
 bool handingOver();  // handover.h
+struct PutAway { Entity ped; uint64_t at; bool asked; } g_putAway[8];  // asked: for the gesture (stow.h)
+void putAway(const Entity& p);
+void putAwayStop(const Entity& p);
 void drawWithMeTick() {
     uint64_t now = nowMs();
     if (now < g_drawAt) return;
@@ -976,9 +979,10 @@ void drawWithMeTick() {
         Entity p = c.ped;
         if (!p.valid() || !ENTITY::DOES_ENTITY_EXIST(p) || PED::IS_PED_DEAD_OR_DYING(p, TRUE) || PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE)) continue;
         if (drawn) {
+            putAwayStop(p);
             if (uint32_t gun = gunOf(p)) vh::invoke<void>(N_SET_CUR_WEAPON, p, gun, FALSE, 0, FALSE, FALSE, 4);
         } else if (!PED::IS_PED_IN_COMBAT(p, Entity{})) {
-            vh::invoke<void>(N_SET_CUR_WEAPON, p, W_UNARMED, TRUE, 0, FALSE, FALSE, 4);
+            putAway(p);
         }
     }
 }
@@ -5008,6 +5012,7 @@ void runAction(const char* name, const Entity& p, const Entity& target, const ch
         }
         if (secs < 3) secs = 3;
         if (secs > 120) secs = 120;
+        putAwayStop(p);
         vh::invoke<void>(N_SET_CUR_WEAPON, p, gun, TRUE, 0, FALSE, FALSE, 4);
         AimState* slot = nullptr;
         for (auto& a : g_aims) if (a.aimer == p) slot = &a;
@@ -5343,6 +5348,7 @@ void runAction(const char* name, const Entity& p, const Entity& target, const ch
             // (2.1.3) their gun is holstered: they draw it (in hand at once) and drop it a moment later
             uint32_t best = gunOf(giver);
             if (best) {
+                putAwayStop(giver);
                 vh::invoke<void>(N_SET_CUR_WEAPON, giver, best, TRUE, 0, FALSE, FALSE, 4);
                 g_pendDrop.ped = giver; g_pendDrop.at = nowMs() + 700;
                 lentNote(giver, best, false);
@@ -5602,6 +5608,7 @@ void runAction(const char* name, const Entity& p, const Entity& target, const ch
         if (ENTITY::DOES_ENTITY_EXIST(p) && !PED::IS_PED_DEAD_OR_DYING(p, TRUE) && nativeOk(N_BEST_WEAPON) && nativeOk(N_SET_CUR_WEAPON)) {
             uint32_t best = gunOf(p);
             if (best) {
+                putAwayStop(p);
                 vh::invoke<void>(N_SET_CUR_WEAPON, p, best, FALSE, 0, FALSE, FALSE, 4);
                 PendHolster* slot = &g_pendHolster[0];
                 for (auto& hz : g_pendHolster) { if (hz.ped == p) { slot = &hz; break; } if (!hz.at) slot = &hz; }
@@ -8648,6 +8655,8 @@ void pairTick(uint64_t now) {
 #include "baghandover.h"
 #include "handeditems.h"
 #include "companionmenu.h"
+#include "backside.h"
+#include "stow.h"
 
 // TAKECAR <req> <min m> <max m> <count>: up to <count> ordinary traffic cars (an ambient driver at the wheel, not the
 // player's, not police, nobody's mission car) between min and max metres away and off screen; each is taken out of
@@ -11420,7 +11429,7 @@ void frameTick() {
                 if (!ready || !hz.at || now < hz.at) continue;
                 if (hz.ped.valid() && ENTITY::DOES_ENTITY_EXIST(hz.ped) && !PED::IS_PED_DEAD_OR_DYING(hz.ped, TRUE) &&
                     !PED::IS_PED_IN_COMBAT(hz.ped, Entity{}) && nativeOk(N_SET_CUR_WEAPON))
-                    vh::invoke<void>(N_SET_CUR_WEAPON, hz.ped, W_UNARMED, TRUE, 0, FALSE, FALSE, 4);
+                    putAway(hz.ped);
                 hz.at = 0;
             }
             if (ready && g_pendRm.at && now >= g_pendRm.at) {  // (2.0.20) the handed-over gun leaves the inventory
@@ -11442,7 +11451,7 @@ void frameTick() {
             }
             if (ready && now >= nextSnap) { nextSnap = now + 250; uint64_t t0 = nowMs(); sendSnapshot(); tSnap = nowMs() - t0; }
             else if (ready && now >= nextSpos) { nextSpos = now + 40; sendSpeakerPos(); }
-            if (ready) { hopInNotJack(); settleTick(); passengerRadioTick(); vsTick(); warpTick(); drawWithMeTick(); backgun::tick(); }
+            if (ready) { hopInNotJack(); settleTick(); passengerRadioTick(); vsTick(); warpTick(); drawWithMeTick(); putAwayTick(nowMs()); stowTick(nowMs()); backgun::tick(); backside::tick(nowMs()); }
             if (ready && now >= nextScripts) { nextScripts = now + 1000; sendScripts(); }
             if (ready && g_reshow.valid() && now < g_reshowUntil && (g_frame & 15) == 0 && ENTITY::DOES_ENTITY_EXIST(g_reshow)) {
                 ENTITY::SET_ENTITY_VISIBLE(g_reshow, TRUE);  // the game can hide a ped it just made for a moment
