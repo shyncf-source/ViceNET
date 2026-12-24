@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 )
@@ -69,6 +70,19 @@ func onPedDied(id string, byPlayer bool, x, y, z float64) {
 	uiToast(n.Name + " is dead")
 	publish("event", n.Name, text+" (persist after death: they stay dead)", nil)
 	docWrite("death", text)
+	if wasWith { // (2.2.35) what we know about how a companion died: for the log
+		why := "no gunfire or fight noted"
+		if w := currentWorld(); w != nil {
+			if p, ok := w.ped(id); ok && p.Wrp {
+				why = "moved by ViceNet in the last 8 s (a catch-up or lift placement)"
+			}
+			if realFightRecent() {
+				why = "during a fight"
+			}
+			why += fmt.Sprintf("; they were %.0f m above or below you", math.Abs(z-w.Player.Z))
+		}
+		docWrite("death", n.Name+" (your companion): "+why)
+	}
 }
 
 // archivedContacts (2.0.5): contacts who died: their chats, read-only, in the phone's Archived list.

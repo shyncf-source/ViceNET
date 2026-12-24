@@ -28,7 +28,7 @@ extern "C" void* memset(void* d, int c, size_t n) {
     return r;
 }
 
-#define VN_VERSION "2.2.33"
+#define VN_VERSION "2.2.35"
 
 namespace {
 
@@ -878,6 +878,9 @@ struct Companion { Entity ped; bool ofCar = false; /* (2.1.85) driving or riding
     float px = 0, py = 0; uint64_t movedAt = 0, unstuckUntil = 0; int stuckN = 0;
     bool crouched = false, climbTried = false, navUp = false; uint64_t navAt = 0, coverAt = 0;
     bool sneakMove = false; uint64_t crouchTryAt = 0;  // (2.2.31) following you crouched while you move
+    // (2.2.35) locomotion phase 3: nav mode (for the debug report), single file while their formation spot isn't
+    // standable ground (a car, a wall, a doorframe), and the side steps already tried (not the same one twice)
+    uint8_t navMode = 0; bool single = false; uint64_t singleAt = 0, spotChkAt = 0, sepAt = 0; int sideTried = 0; uint64_t sideAt = 0;
     uint64_t breakUntil = 0, doorAt = 0;
     uint64_t fullAt = 0;  // (2.1.81) the last "car_full" sent for them
     bool navFar = false; float bestD = 0; uint64_t progAt = 0, warpAt = 0;
@@ -1372,6 +1375,7 @@ void trailAdd(const Vector3& p) {
         if (h2 < 4.f && dz < 1.5f) return;
         climb = h2 < 4.f;  // up or down without going across
     }
+    if (g_liftOn) climb = true;  // (2.2.35) laid while riding a lift: the shaft, no floor under it
     g_trail[g_trailHead] = Trail{p.x, p.y, p.z, ++g_trailSeq, climb};
     g_trailHead = (g_trailHead + 1) % 48;
     if (g_trailN < 48) ++g_trailN;
@@ -1453,7 +1457,8 @@ bool trailBehind(const Vector3& me, Vector3& out) {
         const Trail& c = g_trail[(g_trailHead + 48 - k) % 48];
         float d2 = (c.x - me.x) * (c.x - me.x) + (c.y - me.y) * (c.y - me.y);
         if (d2 > 45.f * 45.f) break;
-        if (d2 >= 14.f * 14.f && !c.climb) { out = me; out.x = c.x; out.y = c.y; out.z = c.z; return true; }
+        float dz = c.z - me.z; if (dz < 0) dz = -dz;
+        if (d2 >= 14.f * 14.f && !c.climb && dz <= 2.5f) { out = me; out.x = c.x; out.y = c.y; out.z = c.z; return true; }  // (2.2.35) your level only
     }
     return false;
 }
@@ -1470,6 +1475,44 @@ bool floorSpot(const Vector3& me, Vector3& out) {
         out = me; out.x = c.x; out.y = c.y; out.z = c.z; return true;
     }
     return false;
+}
+// landSafe (2.2.35): a companion is only ever put somewhere with ground under it, on your level. Your companions
+// died on a rooftop bar: one stuck among the tables for 20 s was put "2 m behind you" (past the railing, over the
+// drop) or on a crumb laid in the lift shaft, and fell. The spot must be within 2.5 m of your height (ref: whose
+// level counts), and the game's own safe spot for a person there (GET_SAFE_COORD_FOR_PED, on its navmesh) must be
+// within 2.5 m of it across and 1.5 m in height; that spot is used. No such spot: nobody is moved.
+bool landSafe(const Vector3& ref, Vector3& to) {
+    float dz = to.z - ref.z; if (dz < 0) dz = -dz;
+    if (dz > 2.5f || !nativeOk(0x75BE663549E37178ull)) return false;
+    const int fls[3] = {4 | 8, 8, 0};
+    for (int fl : fls) {
+        alignas(16) float sp[4] = {0, 0, 0, 0};
+        if (!vh::invoke<bool>(0x75BE663549E37178ull, to, TRUE, reinterpret_cast<Any>(sp), fl) || (sp[0] == 0.f && sp[1] == 0.f)) continue;
+        float h2 = (sp[0] - to.x) * (sp[0] - to.x) + (sp[1] - to.y) * (sp[1] - to.y);
+        float vz = sp[2] - to.z; if (vz < 0) vz = -vz;
+        if (h2 > 2.5f * 2.5f || vz > 1.5f) continue;
+        to = v3(sp[0], sp[1], sp[2] + 0.15f);
+        return true;
+    }
+    return false;
+}
+// (2.2.35) navSpotOK: a formation spot (world coordinates) is standable ground on your level: the game's safe
+// ped coordinate for it lies within 0.9 m (a spot inside a parked car, a wall, a counter or a doorframe gets one
+// further off, or none). Same native as landSafe; checked at most every 1.5 s per companion.
+bool navSpotOK(const Vector3& ref, const Vector3& w) {
+    if (!nativeOk(0x75BE663549E37178ull)) return true;  // can't tell: the formation as asked
+    alignas(16) float sp[4] = {0, 0, 0, 0};
+    if (!vh::invoke<bool>(0x75BE663549E37178ull, w, TRUE, reinterpret_cast<Any>(sp), 8) || (sp[0] == 0.f && sp[1] == 0.f)) return false;
+    float h2 = (sp[0] - w.x) * (sp[0] - w.x) + (sp[1] - w.y) * (sp[1] - w.y);
+    float vz = sp[2] - ref.z; if (vz < 0) vz = -vz;
+    return h2 <= 0.9f * 0.9f && vz <= 1.8f;
+}
+inline bool atSpotNow(float toSpot, bool sep) { return toSpot < 1.6f && !sep; }
+// nav modes (debug): what owns a companion's feet right now
+enum : uint8_t { NM_FORM = 0, NM_ROUTE, NM_TRAIL, NM_SINGLE, NM_RECOVER, NM_ARRIVED, NM_WAIT, NM_LIFT };
+const char* navModeName(uint8_t m) {
+    static const char* const k[] = {"FormationFollow", "NativeRouteFollow", "BreadcrumbRoute", "NarrowPassage", "Recovering", "Arrived", "Waiting", "Lift"};
+    return m < 8 ? k[m] : "?";
 }
 // foeOfPlayer (2.0.72, wider in 2.0.74): who your companions take on. Within 60 m of you, alive, not one of yours:
 //  - someone fighting you (the game's combat with you), or fighting one of your companions
@@ -2438,12 +2481,16 @@ void maintainComps() {
                         }
                         to.z += 0.3f;
                     }
-                    TASK::CLEAR_PED_TASKS(c.ped, FALSE, FALSE);
-                    markWarped(c.ped);
-                    ENTITY::SET_ENTITY_COORDS(c.ped, to, FALSE, FALSE, FALSE, FALSE, 0.f);
-                    c.movedAt = now; c.px = to.x; c.py = to.y; c.navFar = false; c.bestD = 0; c.unstuckUntil = 0; c.navUp = false;
-                    if (!veh.valid()) followTask(c.ped, me, slot);
-                    logLine("ViceNet: a companion who fell far behind was brought to you");
+                    if (!landSafe(mc, to)) {  // (2.2.35) ground under it, on your level, or nobody is moved
+                        logLine("ViceNet: no safe ground near you to bring a companion to: left where they are");
+                    } else {
+                        TASK::CLEAR_PED_TASKS(c.ped, FALSE, FALSE);
+                        markWarped(c.ped);
+                        ENTITY::SET_ENTITY_COORDS(c.ped, to, FALSE, FALSE, FALSE, FALSE, 0.f);
+                        c.movedAt = now; c.px = to.x; c.py = to.y; c.navFar = false; c.bestD = 0; c.unstuckUntil = 0; c.navUp = false;
+                        if (!veh.valid()) followTask(c.ped, me, slot);
+                        logLine("ViceNet: a companion who fell far behind was brought to you");
+                    }
                 }
             }
         }
@@ -2741,6 +2788,21 @@ void boardTick() {
 //   - the follow task is only given again when it ended, is about to run out, their spot changed or the pace did.
 uint64_t g_meStillSince;
 
+// (2.2.35) the locomotion debug line: a companion's nav mode, distance to you and to their spot, whether something
+// is between you, the recovery step, single file; sent when the mode changes and every 3 s otherwise (Debug →
+// Locomotion on the dashboard). Only for modes reached at the end of the loop (the ones that "continue" early
+// report on their next pass through).
+void navReport(Companion& c, float d, float toSpot, bool sep, uint64_t now) {
+    static uint64_t lastAt[8]; static uint8_t lastMode[8];
+    int k = int(&c - g_comp); if (k < 0 || k >= 8) return;
+    if (c.navMode == lastMode[k] && now - lastAt[k] < 3000) return;
+    lastMode[k] = c.navMode; lastAt[k] = now;
+    Out& o = g_out; o.reset();
+    o.ch('{'); o.key("t"); o.str("compnav"); o.key("id"); o.id(c.ped); o.key("mode"); o.str(navModeName(c.navMode));
+    o.ki("d10", int64_t(d * 10)); o.ki("spot10", int64_t(toSpot * 10)); o.ki("sep", sep ? 1 : 0); o.ki("stuck", c.stuckN);
+    o.ki("single", c.single ? 1 : 0); o.ki("trail", c.rt ? 1 : 0); o.ch('}');
+    sendLine();
+}
 void maintainFootFollow(uint64_t now) {
     Entity me = PLAYER::PLAYER_PED_ID();
     if (!me.valid()) return;
@@ -2821,9 +2883,11 @@ void maintainFootFollow(uint64_t now) {
                     Vector3 to;
                     if (!floorSpot(mc, to)) { to = mc; to.x += rx * (order[i] % 2 ? -0.8f : 0.8f); to.y += ry * (order[i] % 2 ? -0.8f : 0.8f); }
                     to.z += 0.2f;
-                    markWarped(c.ped);
-                    ENTITY::SET_ENTITY_COORDS(c.ped, to, FALSE, FALSE, FALSE, FALSE, 0.f);
-                    logLine("ViceNet: a companion left above or below you in a lift was put beside you");
+                    if (landSafe(mc, to)) {  // (2.2.35) ground under it, or not moved
+                        markWarped(c.ped);
+                        ENTITY::SET_ENTITY_COORDS(c.ped, to, FALSE, FALSE, FALSE, FALSE, 0.f);
+                        logLine("ViceNet: a companion left above or below you in a lift was put beside you");
+                    }
                 }
                 if (now - g_liftUntil > 3000 || liftEnded) {  // can be hurt again a moment after the ride
                     c.liftInv = false; ENTITY::SET_ENTITY_INVINCIBLE(c.ped, FALSE);
@@ -2890,8 +2954,27 @@ void maintainFootFollow(uint64_t now) {
             followTask(c.ped, me, int(order[i]));
             continue;
         }
-        // standing with you
-        if (still && now >= c.exitWalkUntil && (d <= 5.5f || (c.idle && d <= 7.f))) {
+        // (2.2.35) separated from you though close: another interior, no line of sight, or another level. Close
+        // isn't "with you": 2 m away on the other side of a wall or a car door they were left standing for good.
+        bool sep = false;
+        {
+            float sz = cpos.z - mc.z; if (sz < 0) sz = -sz;
+            int myI = nativeOk(N_INTERIOR_OF) ? INTERIOR::GET_INTERIOR_FROM_ENTITY(me) : 0;
+            int thI = nativeOk(N_INTERIOR_OF) ? INTERIOR::GET_INTERIOR_FROM_ENTITY(c.ped) : 0;
+            sep = sz > 2.2f || myI != thI || (nativeOk(N_LOS_ENTITY) && !ENTITY::HAS_ENTITY_CLEAR_LOS_TO_ENTITY(c.ped, me, 17, FALSE));
+            if (!sep) c.sepAt = 0; else if (!c.sepAt) c.sepAt = now;
+        }
+        // their formation spot in the world, and how far they are from it (progress is judged by this, not by
+        // the distance to you)
+        float hh0 = ENTITY::GET_ENTITY_HEADING(me);  // radians in this build
+        float fx0 = -fsin(hh0), fy0 = fsin(hh0 + 1.5707963f), rx0 = fy0, ry0 = -fx0;
+        Vector3 offU = c.hasSlot ? v3(c.sx, c.sy, 0.f) : spots[i];
+        Vector3 spotW = v3(mc.x + rx0 * offU.x + fx0 * offU.y, mc.y + ry0 * offU.x + fy0 * offU.y, mc.z);
+        float toSpot = __builtin_sqrtf((cpos.x - spotW.x) * (cpos.x - spotW.x) + (cpos.y - spotW.y) * (cpos.y - spotW.y));
+        // standing with you (and really with you: not on the other side of something for more than 2 s)
+        bool withYou = !sep || (c.sepAt && now - c.sepAt < 2000);
+        if (still && withYou && now >= c.exitWalkUntil && (d <= 5.5f || (c.idle && d <= 7.f))) {
+            c.navMode = NM_ARRIVED;
             if (!c.idle) {
                 c.idle = true;
                 c.faceAt = now + 8000;
@@ -2903,7 +2986,7 @@ void maintainFootFollow(uint64_t now) {
             }
             continue;
         }
-        if (c.idle && !walking && d <= 7.f && now >= c.exitWalkUntil) continue;  // you're only shuffling about: they stay put
+        if (c.idle && withYou && !walking && d <= 7.f && now >= c.exitWalkUntil) continue;  // you're only shuffling about: they stay put
         bool wasIdle = c.idle;
         c.idle = false;
         // (2.0.68, 2.0.69) getting to you. The follow task steers toward its spot beside you, so it can stay pressed
@@ -2924,7 +3007,8 @@ void maintainFootFollow(uint64_t now) {
             // moment they got out they were put somewhere on the road you'd driven (9 times in one session)
             if (d > 6.f && now - c.goodAt > 20000 && now - c.inVehAt > 15000 && ENTITY::GET_ENTITY_SPEED(c.ped) < 1.f && g_warpDist > 0.f && nativeOk(N_SET_COORDS)) {
                 Vector3 to;
-                if (!trailBehind(mc, to)) { float hh = ENTITY::GET_ENTITY_HEADING(me); to = mc; to.x += fsin(hh) * 2.f; to.y -= fsin(hh + 1.5707963f) * 2.f; }
+                if (!trailBehind(mc, to) && !floorSpot(mc, to)) { float hh = ENTITY::GET_ENTITY_HEADING(me); to = mc; to.x += fsin(hh) * 2.f; to.y -= fsin(hh + 1.5707963f) * 2.f; }
+                if (!landSafe(mc, to)) { c.goodAt = now; logLine("ViceNet: a stuck companion had no safe ground near you to be put on: left where they are"); continue; }  // (2.2.35)
                 TASK::CLEAR_PED_TASKS(c.ped, FALSE, FALSE);
                 markWarped(c.ped);
                 ENTITY::SET_ENTITY_COORDS(c.ped, to, FALSE, FALSE, FALSE, FALSE, 0.f);
@@ -2938,15 +3022,17 @@ void maintainFootFollow(uint64_t now) {
             float mbr = d > 15.f ? 2.0f : 1.4f;
             // (2.0.75) progress: the closest they've got to you; no metre gained in 3 s counts as stuck too (sliding
             // along a wall or fence still moves them, so "not moving" alone missed it)
-            if (!c.progAt || d < c.bestD - 1.f || d < 4.f) { c.bestD = d; c.progAt = now; }
-            if (d > 5.f && now - c.progAt > 3000 && v < 2.5f) { c.movedAt = now - 2500; c.progAt = now; c.bestD = d; }
+            // (2.2.35) "arrived" is being at their spot with nothing between you, not merely being within 4-5 m
+            bool atSpot = toSpot < 1.6f && !sep;
+            if (!c.progAt || d < c.bestD - 1.f || atSpot) { c.bestD = d; c.progAt = now; }
+            if (!atSpot && d > 1.8f && now - c.progAt > 3000 && v < 2.5f) { c.movedAt = now - 2500; c.progAt = now; c.bestD = d; }
             // (2.0.75) more than 12 m from you: the game's route planner the whole way (around buildings, fences, cars,
             // up and down stairs), not the follow task steering straight at its spot; the follow task again within 8 m
             // (2.0.80) doors and interiors: you on the other side of a wall or a door from them (no line of sight),
             // in another interior than them, or inside anywhere (rooms and corridors are too tight for the follow
             // task's straight line): the route planner from 4 m, through the doors
             bool blocked = false;
-            if (d > 3.5f) {
+            {  // (2.2.35) at any distance (it was only checked past 3.5 m)
                 int myInt = nativeOk(N_INTERIOR_OF) ? INTERIOR::GET_INTERIOR_FROM_ENTITY(me) : 0;
                 int theirInt = nativeOk(N_INTERIOR_OF) ? INTERIOR::GET_INTERIOR_FROM_ENTITY(c.ped) : 0;
                 blocked = myInt != theirInt || myInt != 0 || (nativeOk(N_LOS_ENTITY) && !ENTITY::HAS_ENTITY_CLEAR_LOS_TO_ENTITY(c.ped, me, 17, FALSE));
@@ -2962,8 +3048,9 @@ void maintainFootFollow(uint64_t now) {
             // Back to the follow task when they're within 3.5 m of you with nothing in between, after 45 s, or
             // when your path ran out.
             if (c.rt) {
+                c.navMode = NM_TRAIL;
                 Trail cur, nx;
-                bool done = d < 3.5f && !blocked;
+                bool done = d < 3.5f && !sep;  // (2.2.35) not while something is between you, however close
                 if (!done && (now - c.rtSince > 45000 || !trailAt(c.rtSeq, cur))) {
                     uint32_t k = trailRouteStart(cpos, d);
                     if (!k || now - c.rtSince > 45000) done = true; else { c.rtSeq = k; trailAt(k, cur); }
@@ -3001,10 +3088,11 @@ void maintainFootFollow(uint64_t now) {
                         if (!t2.climb) { off = t2; offOk = true; break; }
                         ++offSeq;
                     }
-                    if (atFoot && offOk && now - c.rtProg > 3000 && g_warpDist > 0.f && nativeOk(N_SET_COORDS)) {
+                    Vector3 offV = v3(off.x, off.y, off.z);
+                    if (atFoot && offOk && now - c.rtProg > 3000 && g_warpDist > 0.f && nativeOk(N_SET_COORDS) && landSafe(offV, offV)) {  // (2.2.35)
                         TASK::CLEAR_PED_TASKS(c.ped, FALSE, FALSE);
                         markWarped(c.ped);
-                        ENTITY::SET_ENTITY_COORDS(c.ped, v3(off.x, off.y, off.z + 0.2f), FALSE, FALSE, FALSE, FALSE, 0.f);
+                        ENTITY::SET_ENTITY_COORDS(c.ped, offV, FALSE, FALSE, FALSE, FALSE, 0.f);
                         c.rtSeq = offSeq; c.rtProg = now; c.rtBest = 1e9f; c.px = off.x; c.py = off.y; c.movedAt = now;
                         logLine("ViceNet: a companion followed you up/down a ladder (put where you stepped off it)");
                         continue;
@@ -3028,8 +3116,9 @@ void maintainFootFollow(uint64_t now) {
                 }
                 continue;
             }
-            bool stuckNow = d > 4.f && now - c.movedAt > 2000 && c.climbTried;
-            if (nativeOk(N_NAV_TO_COORD) && ((blocked && d > 4.f && d < 60.f) || stuckNow) && now - c.rtSince > 6000) {
+            bool stuckNow = !atSpot && d > 1.8f && now - c.movedAt > 2000 && c.climbTried;
+            // (2.2.35) separated from you by a wall or a door even close by: your path (through the same doorway)
+            if (nativeOk(N_NAV_TO_COORD) && ((((blocked && d > 4.f) || (sep && c.sepAt && now - c.sepAt > 2000)) && d < 60.f) || stuckNow) && now - c.rtSince > 6000) {
                 if (uint32_t k = trailRouteStart(cpos, d)) {
                     c.rt = true; c.rtSeq = k; c.rtSent = 0; c.rtSince = now; c.rtProg = now; c.rtBest = 1e9f; c.rtSkips = 0;
                     c.navFar = false; c.navUp = false; c.unstuckUntil = 0;
@@ -3038,12 +3127,13 @@ void maintainFootFollow(uint64_t now) {
                 }
             }
             if (!c.navUp && !c.unstuckUntil && nativeOk(N_NAV_TO_ENTITY) && (d > farAt || (c.navFar && d > nearAt))) {
+                c.navMode = NM_ROUTE;
                 if (!c.navFar || now - c.navAt > 5000) {
                     c.navFar = true; c.navAt = now;
                     vh::invoke<void>(N_NAV_TO_ENTITY, c.ped, me, d > 25.f ? 2.0f : mbr, 0);
                     PED::SET_PED_KEEP_TASK(c.ped, TRUE);
                 }
-                if (d > 4.f && now - c.movedAt > 2000 && !c.climbTried && nativeOk(N_TASK_CLIMB)) {
+                if (!atSpot && d > 1.8f && now - c.movedAt > 2000 && !c.climbTried && nativeOk(N_TASK_CLIMB)) {
                     c.climbTried = true; c.movedAt = now;
                     vh::invoke<void>(N_TASK_CLIMB, c.ped, FALSE);
                     c.navAt = now - 3500;  // the route planner again in a moment
@@ -3070,12 +3160,22 @@ void maintainFootFollow(uint64_t now) {
                 continue;
             }
             if (c.unstuckUntil) {
-                if (now < c.unstuckUntil && d > 3.5f) continue;  // routing around it
+                if (now < c.unstuckUntil && !atSpot) continue;  // routing around it (2.2.35: until at their spot, not just within 3.5 m)
                 c.unstuckUntil = 0; c.movedAt = now;
                 followTask(c.ped, me, int(order[i]));
                 continue;
             }
-            if (d > 4.f && now - c.movedAt > 2000) {
+            if (!atSpot && d > 1.8f && now - c.movedAt > 2000) {  // (2.2.35) at any range: 2 m away against a car is stuck too
+                c.navMode = NM_RECOVER;
+                // (2.2.35) the staged recovery's last step before any catch-up: your path, from where they are
+                if (c.stuckN >= 3 && now - c.rtSince > 6000 && nativeOk(N_NAV_TO_COORD)) {
+                    if (uint32_t k = trailRouteStart(cpos, d)) {
+                        c.rt = true; c.rtSeq = k; c.rtSent = 0; c.rtSince = now; c.rtProg = now; c.rtBest = 1e9f; c.rtSkips = 0;
+                        c.navFar = false; c.navUp = false; c.unstuckUntil = 0; c.stuckN++;
+                        clearFeet(c.ped);
+                        continue;
+                    }
+                }
                 if (!c.climbTried && nativeOk(N_TASK_CLIMB)) {
                     c.climbTried = true; c.movedAt = now - 800;  // a second and a bit to climb, then the route planner
                     vh::invoke<void>(N_TASK_CLIMB, c.ped, FALSE);
@@ -3090,10 +3190,24 @@ void maintainFootFollow(uint64_t now) {
                 if (c.stuckN % 2 == 0 && nativeOk(N_NAV_TO_COORD)) {
                     float tx = mc.x - cpos.x, ty = mc.y - cpos.y, tl = __builtin_sqrtf(tx * tx + ty * ty);
                     if (tl < 0.1f) tl = 0.1f;
-                    float sgn = (c.stuckN % 4 == 0) ? 1.f : -1.f;
-                    Vector3 side = cpos; side.x += -ty / tl * 3.f * sgn - tx / tl * 0.8f; side.y += tx / tl * 3.f * sgn - ty / tl * 0.8f;
-                    vh::invoke<void>(N_NAV_TO_COORD, c.ped, side, 1.4f);
-                    c.unstuckUntil = now + 2500;
+                    // (2.2.35) the side step goes only to standable ground (not into the car or the wall they're
+                    // against): this side, else the other, a little further, else the planner to you. A side that
+                    // failed isn't tried again for 20 s (no back and forth between the same two spots).
+                    if (now - c.sideAt > 20000) c.sideTried = 0;
+                    bool went = false;
+                    for (int tryN = 0; tryN < 4 && !went; ++tryN) {
+                        float sgn = ((c.stuckN / 2 + tryN) % 2 == 0) ? 1.f : -1.f;
+                        int bit = sgn > 0 ? 1 : 2;
+                        float dist = tryN < 2 ? 3.f : 4.5f;
+                        if (tryN < 2 && (c.sideTried & bit)) continue;
+                        Vector3 side = cpos; side.x += -ty / tl * dist * sgn - tx / tl * 0.8f; side.y += tx / tl * dist * sgn - ty / tl * 0.8f;
+                        if (!landSafe(cpos, side)) continue;
+                        vh::invoke<void>(N_NAV_TO_COORD, c.ped, side, 1.4f);
+                        c.sideTried |= bit; c.sideAt = now;
+                        went = true;
+                    }
+                    if (went) c.unstuckUntil = now + 2500;
+                    else { c.unstuckUntil = now + 5000; if (nativeOk(N_NAV_TO_ENTITY)) vh::invoke<void>(N_NAV_TO_ENTITY, c.ped, me, mbr, 0); }
                 } else {
                     c.unstuckUntil = now + (c.stuckN > 3 ? 9000 : 5000);
                     if (nativeOk(N_NAV_TO_ENTITY)) vh::invoke<void>(N_NAV_TO_ENTITY, c.ped, me, mbr, 0);
@@ -3108,19 +3222,32 @@ void maintainFootFollow(uint64_t now) {
                 }
                 continue;
             }
-            if (d < 6.f) c.stuckN = 0;
+            if (atSpot) { c.stuckN = 0; c.sideTried = 0; }  // (2.2.35) at their spot, not merely within 6 m
             // (2.2.26) the 2.2.21 obstacle probes are gone: they replaced the follow task with the route planner or a
             // vault whenever a ray ahead hit something, even while the game was already steering round it (and they
             // read the heading as degrees: in this build it's radians, so they mostly looked the wrong way)
         }
         // their spot: kept for at least 3 s
         Vector3 want = spots[i];
-        bool newSpot = !c.hasSlot || ((want.x != c.sx || want.y != c.sy) && now - c.slotAt >= 3000);
+        // (2.2.35) the formation is a preference: a spot that isn't standable ground (in a parked car, a wall, a
+        // doorframe, a counter) or a narrow way (you inside, they outside) puts them in single file behind you;
+        // back to their spot once it's been good ground for 4 s
+        if (now - c.spotChkAt > 1500) {
+            c.spotChkAt = now;
+            Vector3 w = v3(mc.x + rx0 * want.x + fx0 * want.y, mc.y + ry0 * want.x + fy0 * want.y, mc.z);
+            bool ok = (g_formKind == 2) || (!sep && navSpotOK(mc, w));
+            if (!ok) { if (!c.single) logLine("ViceNet: a companion's formation spot isn't standable ground here: single file behind you"); c.single = true; c.singleAt = now; }
+            else if (c.single && now - c.singleAt > 4000) c.single = false;
+        }
+        if (c.single) { want = v3(0.f, -g_formSpacing * float(i + 1), 0.f); c.navMode = NM_SINGLE; }
+        else if (c.navMode != NM_RECOVER || atSpotNow(toSpot, sep)) c.navMode = NM_FORM;
+        bool newSpot = !c.hasSlot || ((want.x != c.sx || want.y != c.sy) && (now - c.slotAt >= 3000 || c.single));
         if (newSpot) { c.sx = want.x; c.sy = want.y; c.hasSlot = true; c.slotAt = now; }
         int gait = followGait(me);
         if (d > 60.f) gait = 3; else if (d > 25.f && gait < 2) gait = 2;
         bool on = following(c.ped) && now - c.followAt < 50000;
         if (wasIdle || newSpot || !on || c.lastForm != g_formKind || c.lastGait != gait) followTask(c.ped, me, int(order[i]));
+        navReport(c, d, toSpot, sep, now);
     }
 }
 
@@ -5226,7 +5353,9 @@ void runAction(const char* name, const Entity& p, const Entity& target, const ch
         // sitting, lying, in a scenario or a car: the head turns and they keep what they're doing
         headLook(p, t);
         // (2.1.85) never someone in a car: the turn task replaced a companion's driving task for 3 s at every line
-        if (!PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE) && (findComp(p) || PED::IS_PED_IN_COMBAT(p, Entity{}) || pkgEngaged(p) || standingFree(p)) && nativeOk(N_TURN_TO_FACE)) turnToFace(p, t, 3000);
+        if (!PED::IS_PED_IN_ANY_VEHICLE(p, FALSE, FALSE, FALSE) && (PED::IS_PED_IN_COMBAT(p, Entity{}) || standingFree(p)) && nativeOk(N_TURN_TO_FACE)) turnToFace(p, t, 3000);
+        // (2.2.35) seated, leaning or working (in a scenario) stays so whoever they are (a companion at the bar, someone
+        // who stood up earlier and sat back down): a line never turns them out of it; only StandUp gets them up
     } else if (sstarts(name, "approach")) {
         // walk over; run only when asked (arg "run")
         // (2.0.75) the game's route planner (around obstacles) when there is one; the plain go-to otherwise
@@ -5511,6 +5640,7 @@ void runAction(const char* name, const Entity& p, const Entity& target, const ch
                 float a = ENTITY::GET_ENTITY_HEADING(me) + kAng[slot & 7] * 0.0174532925f;  // headings are radians in this build
                 float fx = -fsin(a), fy = fsin(a + 1.5707963f);
                 to = mc; to.x += fx * 1.f; to.y += fy * 1.f;
+                if (!landSafe(mc, to)) to = v3(mc.x, mc.y, mc.z + 0.3f);  // (2.2.35) no ground there: right where you stand
             }
             ENTITY::SET_ENTITY_COORDS(p, to, FALSE, FALSE, FALSE, FALSE, 0.f);
             c->movedAt = nowMs(); c->px = to.x; c->py = to.y; c->navFar = false; c->bestD = 0; c->unstuckUntil = 0; c->navUp = false;

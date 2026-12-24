@@ -803,7 +803,7 @@ func runVisit(v *Visit) {
 		}
 		atPark := v.parkSet && math.Hypot(p.X-v.parkX, p.Y-v.parkY) < 7
 		switch {
-		case v.Target == "player" && !v.Hostile && !v.companion && !p.Veh && d <= 100 && !isBriefVisit(v.Key):
+		case v.Target == "player" && !v.Hostile && !v.companion && !p.Veh && d <= 100 && !isBriefVisit(v.Key) && visitInvited(v):
 			// (2.0.32) on foot within 100 m of you: they're your companion from here (the companion package, the
 			// map icon); the follow brings them the rest of the way. Everyone else of the same group meet joins too.
 			v.companion = true
@@ -837,7 +837,7 @@ func runVisit(v *Visit) {
 				// Nobody becomes your companion from it.
 				applyTalkPackage(v.Ent, v.Target)
 				go briefStay(v)
-			} else if v.Target == "player" {
+			} else if v.Target == "player" && visitInvited(v) {
 				ent := v.Ent
 				go func() {
 					time.Sleep(4 * time.Second)
@@ -1441,4 +1441,19 @@ func crewReady(v *Visit, s *Snapshot) bool {
 		}
 	}
 	return true
+}
+
+// visitInvited (2.2.34): you asked them to come (texted them over, a plan you made, a meeting, the dashboard, back
+// from an errand you sent them on). Someone who came on their own ("decided to"), or because another person sent
+// them, doesn't become your companion on arriving: they come, talk, and you can ask them along.
+func visitInvited(v *Visit) bool {
+	w := strings.ToLower(v.Why)
+	switch {
+	case w == "decided to" || strings.Contains(w, "asked you to come over"):
+		return false
+	case w == "texted" || w == "dashboard" || w == "done with the errand" || w == "meeting here" ||
+		strings.HasPrefix(w, "late for the meeting") || strings.HasPrefix(w, "the plan for"):
+		return true
+	}
+	return askedAlong(v.Ent)
 }

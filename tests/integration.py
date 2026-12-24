@@ -287,7 +287,8 @@ st = api("/api/state"); assert st["connected"] and st["player_name"] == "Jason",
 send(snapshot(peds)); time.sleep(0.3)
 acts = api("/api/fw/actions")["actions"]
 fp = [a for a in acts if a["name"] == "FollowPlayer"][0]
-assert fp["rules"] and any(p["id"] == B for p in fp["eligible_npcs"]), fp
+# (2.2.34) only someone asked to come along may follow: A was asked ("roll with me"), B never was
+assert fp["rules"] and not any(p["id"] == B for p in fp["eligible_npcs"]) and "asked_along(currentActor) == true" in fp["rules"], fp
 cw = [a for a in acts if a["name"] == "ClearWantedLevel"][0]
 assert not cw["eligible_npcs"], "no wanted level -> nobody can clear it"
 for path in ["/api/fw/overview", "/api/fw/prompts", "/api/fw/assets", "/api/fw/npcs", "/api/fw/triggers", "/api/fw/memory", "/api/fw/whisper", "/api/fw/voice-samples", "/api/fw/bus", "/api/v1/decorators"]:

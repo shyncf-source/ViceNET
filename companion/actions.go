@@ -50,7 +50,7 @@ var actionDefs = []*ActionDef{
 	// --- Companions
 	{Name: "FollowPlayer", Category: "Companion", DefaultOn: true, Description: "Start following the player around (you go with them).",
 		Effect: "the companion script (Settings: bodyguard or plain follow): follows, gets in the player's car with them; as a bodyguard also has their back in a fight", When: "not already following",
-		eligible: func(p Ped, n NPC, s *Snapshot) bool { return !n.Following && !n.Police },
+		eligible: func(p Ped, n NPC, s *Snapshot) bool { return !n.Following && !n.Police && askedAlong(n.ID) }, // (2.2.34) only when asked
 		run: func(s *Snapshot, n NPC, _ map[string]string) string {
 			// (2.0.16) everyone who follows the player gets the bodyguard package: has your back in a fight,
 			// rides along, sticks with you
@@ -60,7 +60,9 @@ var actionDefs = []*ActionDef{
 		}},
 	{Name: "BecomeCompanion", Category: "Companion", DefaultOn: true, Description: "Start hanging out with the player (spending time together, coming along with them): when they ask you to come along, do a job, run errands or have their back. From then on you're in the same boat: you stick together, fight side by side against anyone who comes at either of you, ride along and do what needs doing together, until they dismiss you (or you quit). Say yes readily when they ask, unless it truly goes against who you are or they wronged you: a short ask is enough, they don't have to explain the job first.",
 		Effect: "the companion script (Settings: bodyguard - your relationship group, fights to the end - or plain follow): follows, rides along", When: "not already a bodyguard, not police",
-		eligible: func(p Ped, n NPC, s *Snapshot) bool { return !n.Guard && !n.Police },
+		eligible: func(p Ped, n NPC, s *Snapshot) bool {
+			return !n.Guard && !n.Police && (n.Following || askedAlong(n.ID))
+		}, // (2.2.34) only when asked
 		run: func(s *Snapshot, n NPC, _ map[string]string) string {
 			act("bodyguard", n, "", "")
 			setFollowing(n.ID, true, true)
@@ -896,8 +898,10 @@ var actionDefs = []*ActionDef{
 		}},
 	{Name: "FollowPlayerInCar", Category: "Companion", DefaultOn: true, Experimental: true,
 		Description: "Get in a car (yours, or one nearby) and follow {{ player.name }}'s car.", Effect: "TASK_ENTER_VEHICLE, then TASK_VEHICLE_ESCORT behind the player's car",
-		When:     "the player is in a vehicle, you're not fighting",
-		eligible: func(p Ped, n NPC, s *Snapshot) bool { return s.Player.Veh && !p.Combat },
+		When: "the player is in a vehicle, you're not fighting",
+		eligible: func(p Ped, n NPC, s *Snapshot) bool {
+			return s.Player.Veh && !p.Combat && (isCompanionNPC(n) || askedAlong(n.ID))
+		}, // (2.2.34)
 		run: func(s *Snapshot, n NPC, _ map[string]string) string {
 			// (2.0.2) their own car first (spawned now if it isn't nearby), so one ask is enough; else the closest
 			if p, ok := s.ped(n.ID); ok && !p.Veh {
@@ -1105,6 +1109,16 @@ func runAction(s *Snapshot, n NPC, name string, params map[string]string) {
 	if crewHostileAction(a.Name) && params["_forced"] != "1" && isCrewID(n.ID) {
 		if t, ok := findPedByDescription(s, n.ID, strings.ToLower(strings.TrimSpace(params["target"]))); ok && strings.TrimSpace(params["target"]) != "" && isCrewID(t.ID) {
 			publish("action", n.Name, n.Name+" chose "+a.Name+" against "+npcName(t.ID)+": refused (both are your crew)", nil)
+			return
+		}
+	}
+	// (2.2.34) nobody joins you unasked: BecomeCompanion / FollowPlayer / FollowPlayerInCar only for someone you or
+	// one of your companions asked to come along in the last 2 minutes (Marquise, yelling at you from his car in a
+	// traffic jam, became your companion)
+	switch a.Name {
+	case "BecomeCompanion", "FollowPlayer", "FollowPlayerInCar":
+		if params["_forced"] != "1" && params["_byuser"] != "1" && !isCompanionNPC(n) && !askedAlong(n.ID) {
+			publish("action", n.Name, n.Name+" chose "+a.Name+", but nobody asked them to come along: refused", nil)
 			return
 		}
 	}
@@ -1573,4 +1587,33 @@ func isCrewID(id string) bool {
 	}
 	_, ok := employeeOf(id)
 	return ok
+}
+
+// askAlongRe (2.2.34): asking someone to come along, join, follow or work with you.
+var askAlongRe = regexp.MustCompile(`(?i)\b(come (with|along|on with|through with)|you com(ing|in)|wanna come|want to come|tag along|roll with|ride with|join (me|us|the crew)|be my (companion|bodyguard|partner|crew)|follow me|stick with me|hang (out )?with (me|us)|let'?s (go|roll|ride|bounce)|get in( the car)?|hop in|i need you|need (your|some) help|have my back|got my back|work for me|ride or die|you down\??|come on\b)`)
+
+// askedAlong (2.2.34): the player (to them, or to the group they can hear) or one of the player's companions (to
+// them) asked them to come along in the last 2 minutes.
+func askedAlong(id string) bool {
+	if id == "" {
+		return false
+	}
+	for _, l := range lastDLines(40) {
+		if time.Since(l.Time) > 2*time.Minute || !askAlongRe.MatchString(l.Text) {
+			continue
+		}
+		switch {
+		case l.SpeakerID == "player" && l.TargetID == id:
+			return true
+		case l.SpeakerID == "player" && (l.TargetID == "" || l.TargetID == groupTarget):
+			if s := currentWorld(); s != nil {
+				if p, ok := s.ped(id); ok && s.distToPlayer(p) <= 12 {
+					return true
+				}
+			}
+		case l.TargetID == id && isCompanionID(l.SpeakerID):
+			return true
+		}
+	}
+	return false
 }

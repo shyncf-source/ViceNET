@@ -289,7 +289,7 @@ func actorInfo(id string) map[string]any {
 				return gm
 			}
 			return n.Mood
-		}(), "moodWhy": func() string { _, w := gameMoodOf(n.ID); return w }(), "isPolice": n.Police, "group": n.Group, "isFollower": n.Following,
+		}(), "moodWhy": func() string { _, w := gameMoodOf(n.ID); return w }(), "isPolice": n.Police, "group": n.Group, "isFollower": n.Following, "askedAlong": askedAlong(n.ID), "joinOK": n.Following || n.Guard || askedAlong(n.ID),
 		"isBodyguard": n.Guard, "isPersistent": n.Persistent, "items": jValue(n.Items), "bucked": int64(n.Bucked),
 		"voice": func() string { v, _ := effectiveVoice(*n); return v }(), "gameVoice": fmt.Sprintf("%08X", uint32(n.GameVoice)), "packages": jValue(packageNames(n.ID)),
 		"memoryCount": int64(len(n.Memories)), "__str__": n.Name,
@@ -460,6 +460,8 @@ func init() {
 	}
 	boolDeco("is_follower", "Following the player (ViceNet companion or bodyguard).", func(m map[string]any) bool { return jTruthy(m["isFollower"]) })
 	boolDeco("is_bodyguard", "The player's bodyguard.", func(m map[string]any) bool { return jTruthy(m["isBodyguard"]) })
+	boolDeco("asked_along", "(2.2.34) The player (or one of their companions) asked them to come along in the last 2 minutes.", func(m map[string]any) bool { return jTruthy(m["askedAlong"]) })
+	boolDeco("with_player_or_asked", "(2.2.34) Already with the player, or asked to come along in the last 2 minutes.", func(m map[string]any) bool { return jTruthy(m["joinOK"]) })
 	boolDeco("knows_numbers", "Has other people's phone numbers (1.23).", func(m map[string]any) bool { return jTruthy(m["knowsNumbers"]) })
 	boolDeco("customer_at_counter", "(2.2.11) At work with a walk-in customer in front of them (ServeCustomer / TurnAwayCustomer).", func(m map[string]any) bool { return jTruthy(m["custAt"]) })
 	boolDeco("is_customer", "(2.2.11) A walk-in customer talking to the staff (CustomerDone).", func(m map[string]any) bool { return jTruthy(m["custSelf"]) })

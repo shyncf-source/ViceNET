@@ -450,7 +450,11 @@ func gmConversation() bool {
 		if l.b {
 			id, n = pr.b.ID, nb
 		}
-		l.text = maskUnknownNames(id, l.text)                                                                                                             // (2.1.94) no names of people they don't know
+		to := pr.b.ID // (2.2.35) said to the other one of the pair
+		if l.b {
+			to = pr.a.ID
+		}
+		l.text = naturalizeUnknownReferences(id, to, l.text)                                                                                              // (2.1.94) no names of people they don't know
 		l.text = capRoleplay(npcSnapshot(id), stripSpokenNumber(npcSnapshot(id), tameSpanish(npcSnapshot(id), tameFillers(npcSnapshot(id), l.text)), "")) // (1.25) the same filler limits as one-on-one talk; (2.0.61) no phone numbers
 		if l.text == "" {
 			continue

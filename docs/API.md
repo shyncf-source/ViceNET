@@ -557,6 +557,16 @@ POST /api/v1/quests
 | `standing_close` event | event bus | Short-lived. Data: `distance`, `threat` (1-5, also the importance). Actors: who's standing close, then the person. |
 | `SetPace` action | removed | The pace is set with `/pace` or the menus. |
 
+## What 2.2.35 added
+
+- `GET /api/v1/locomotion` now also returns `companions` (each companion on foot: `mode` — FormationFollow, NativeRouteFollow, BreadcrumbRoute, NarrowPassage, Recovering, Arrived — `distance_m`, `to_spot_m`, `separated`, `recovery_step`, `single_file`, `on_your_path`, `mode_since`), `introductions` (per NPC pair: `state` unknown / ready / introduced / deferred / declined, `exchanges`, `need`) and `routing` (why a line did or didn't get a continuation).
+- New event `npc_introduced_self` (`vn_id`, `name`, `to`): an NPC told another NPC their first name; the listener knows it from then on (kept, source "they introduced themselves").
+- Prompt data: `TargetNameKnown` (false when the speaker doesn't know the name of who they talk to; `TargetName` is then a description, never the name).
+
+## What 2.2.34 added
+
+- Decorators `asked_along(actor)` (the player or a companion asked them to come along in the last 2 minutes) and `with_player_or_asked(actor)`. The built-in rules: FollowPlayer needs `asked_along == true`; BecomeCompanion and FollowPlayerInCar need `with_player_or_asked == true`.
+
 ## What 2.2.33 added
 
 - Nothing new in the API: a fix to the phone screen script (scripts\lib\vicenet_phone_screen.luau).
