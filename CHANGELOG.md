@@ -1,5 +1,43 @@
 # ViceNet changelog
 
+## 2.2.37
+
+**Dialogue prompts: about 78% smaller, same facts.** Your last session's dialogue calls had a median of 13,000 input tokens. The actions list alone was 18,600 characters: every eligible action with its full description, then all their names again.
+
+Each dialogue line's prompt is now compiled for what it needs. In the integration test the compiled median is 2,096 estimated tokens against 9,604 for the old layout (78% less). Not measured in game yet.
+
+- **Profiles** (decided without an extra AI call): simple (greetings, short replies), ambient (NPC to NPC, muttering), standard, task (a quest, business, staff, clothes, money, a visit's reason), complex (a group, the past). Each has a token budget, set in Settings → Framework.
+- **Within the budget, what's cut first:** knowledge, then things and spots around, then cars, then other people's details, then low-ranked actions, then duplicate events, then low-ranked memories.
+- **Never cut:** who's talking to whom, the line itself, what they came to say, the quest step, money direction and agreements, posture and activity, the fight, who they know by name, and the actions the situation needs.
+- **Actions:** eligibility rules first (unchanged), then ranked by what's being said and done. A normal line gets 3 to 8, a task up to 12, and none are forced in. Each is a one-line compact form (Name(params): what it does), and the "use ACTION only when an action is really needed" instruction is said once (the repeated list of names is gone).
+- **An action they commit to that wasn't on the shortlist** is still found after the line: its name in the reply, or one small selection call over the closest few eligible ones (only in that case). The whole registry is never sent.
+- **What else is sent, and when:**
+  - One compact world line (time, place, indoors/outdoors, weather, temperature). The weather is detailed only when it's raining or being talked about.
+  - Cars around only when they're in a car or it's about cars.
+  - Things and interaction spots only when the line is about them or it's a task.
+  - Phone numbers only when numbers or calls come up.
+  - Knowledge items only the ones the line is about (the knowledge base itself is untouched).
+  - Memories: 1 for a greeting, 2 for ambient talk, 4 normally, 6 or more for a question about the past.
+  - The "never forget" memories about who they're talking to and what's said come first.
+- **One events list** instead of three overlapping ones, with duplicates removed and technical entries ("got package ViceNet_…") dropped. The history keeps the last 8 exchanges, as an append-only block so prompt caching keeps working.
+- **The rules are said once,** in a compact system part. It is stable for everyone first, then who this person is: cached per character.
+- **If you've edited the old dialogue prompts,** lines keep using the old layout with your edits. Yours aren't edited, so the compact layout will apply.
+- **Turning it off:** Settings → Framework → "Dialogue context optimization" off sends the old prompts, unchanged.
+
+**External mods and API actions**
+- Ranking runs over the whole action registry: built-in, file, API and plugin actions, ranked the same way, with no whitelist.
+- A mod action's retrieval metadata is derived from everything it was registered with: name, description, parameters and their descriptions, category, tags, and what its eligibility rules look at. It's cached, and updated the moment the action is registered, changed or deleted. Deleted actions never reach a line.
+- New optional metadata on POST /api/v1/actions: compactDescription, intentTags, contextTags, categoryTags, priority, examples, requiredContext, alwaysInclude. alwaysInclude is still subject to eligibility, the action cap, the budget and requiredContext.
+- Parameter enumerations are only sent for shortlisted actions. The original schema still validates every call.
+- Eligibility rules and the execution contract are unchanged. Existing mods work without modification.
+- New optional metadata on POST /api/v1/decorators: includeInDialogue, topics, npcStates, priority, tokenBudget, essential, actions.
+  - A decorator asking to be in dialogue (or tied to a shortlisted action, or matching the topic) is called with the speaker and added within the budget.
+  - Essential ones are never cut; others are trimmed at a sentence boundary, never mid-way.
+
+**Dashboard**
+- Debug → Context & tokens shows each line's profile, estimated against budget, the tokens the provider reported (and cached), the actions selected out of those eligible, the biggest parts and what was cut.
+- With "Context debug logging" on, it also shows the compiled prompt next to the old layout. The AI call log carries the same breakdown.
+
 ## 2.2.36
 
 Includes PR #109 (companions' long guns: the trunk fix, the strap and the gesture), merged in with no changes.

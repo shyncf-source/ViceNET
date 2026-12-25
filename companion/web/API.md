@@ -557,6 +557,14 @@ POST /api/v1/quests
 | `standing_close` event | event bus | Short-lived. Data: `distance`, `threat` (1-5, also the importance). Actors: who's standing close, then the person. |
 | `SetPace` action | removed | The pace is set with `/pace` or the menus. |
 
+## What 2.2.37 added
+
+- The dialogue context compiler: each dialogue line's prompt is built for what it needs (profiles simple, ambient, standard, task, complex, each with a token budget), with only the relevant actions in a compact form. Settings: `ctx_optimize` (off = the old prompts), `ctx_budget_simple` / `_ambient` / `_default` / `_task` / `_complex`, `ctx_dynamic_actions`, `ctx_max_actions`, `ctx_max_memories`, `ctx_max_exchanges`, `ctx_knowledge`, `ctx_conditional_vehicles`, `ctx_conditional_env`, `ctx_debug`.
+- `GET /api/v1/context/reports`: the last 60 compiled dialogue contexts (`profile`, `budget_tokens`, `estimated_tokens`, `section_tokens`, `eligible_actions`, `selected_actions`, `excluded_actions`, `memories`, `events`, `evicted`, `compile_ms`, `actual_input_tokens`, `cached_input_tokens`; with `ctx_debug` also `prompt` and `legacy_prompt` / `legacy_tokens`), plus `median_estimated` / `median_actual`. Each dialogue entry in the AI call log carries `context` (the same breakdown).
+- `POST /api/v1/actions` takes optional retrieval metadata (all optional; existing calls work unchanged): `compactDescription`, `intentTags`, `contextTags`, `categoryTags`, `priority`, `examples`, `requiredContext` (older name `contextRequirements`), `alwaysInclude` (still only when eligible, within the action cap and the budget, and when its required context matches). Registering, changing or deleting an action updates the index at once. A shortlisted mod action without a compactDescription gets its full parameter definitions; actions that aren't shortlisted never send their parameters.
+- `POST /api/v1/decorators` takes optional dialogue metadata: `includeInDialogue`, `topics`, `npcStates` (companion, in_vehicle, on_foot, combat, police, at_work, employee), `priority`, `tokenBudget` (trimmed at a sentence boundary), `essential` (never cut), `actions` (included whenever one of these actions is shortlisted). Called with the speaker's id.
+- New prompts `dialogue_system_compact` and `dialogue_user_compact` (editable). If you've edited the old dialogue prompts (`dialogue_system`, `dialogue_user`, `submodules/character`, `submodules/voice`, `submodules/rules`), lines keep using the old layout with your edits.
+
 ## What 2.2.36 added
 
 - `GET /api/v1/intents`: conversation intents (why someone came over and whether it was really said): `intent_id`, `speaker`, `live_entity`, `name`, `target`, `reason`, `source` (visit, business, quest, approach, goover, intro), `topic`, `needs_intro`, `required`, `want_reply`, `state` (pending, queued, delivered, awaiting, completed, deferred, failed, cancelled), `attempts`, `quest_id`, `objective_id`, `visit_id`, `delivered_line`, plus a `log`.

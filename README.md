@@ -21,7 +21,7 @@ out loud, remember you, text you, come over and get on with their own lives.
 
 [**⬇ Download the latest release**](../../releases/latest) · [Changelog](CHANGELOG.md) · [Actions](docs/ACTIONS.md) · [Triggers](docs/TRIGGERS.md) · [API](docs/API.md)
 
-Current version: **2.2.36**
+Current version: **2.2.37**
 
 ---
 
@@ -81,7 +81,7 @@ can extend it through an HTTP API.
 
 You need GTA VI (story mode) on any **VIctory-based build** (larp, Ignition or another) with **VISE** installed in it (see [Requirements](#requirements)). **Where ViceNet goes:** find `vise_core.dll` in your build. The `plugins` folder next to it is where mods go, and where ViceNet goes. In most builds now `vise_core.dll` and `plugins` sit in the build folder itself (`<build folder>\plugins\`); in others they're in `bin` (`<build folder>\bin\plugins\`) or a fork folder such as `vodka\bin`. The installer finds all of these.
 
-1. **Download** `ViceNet-2.2.36-vise.zip` from the [Releases](../../releases/latest) page and unzip it anywhere.
+1. **Download** `ViceNet-2.2.37-vise.zip` from the [Releases](../../releases/latest) page and unzip it anywhere.
 2. **Close the game and run `install.bat`** from the unzipped folder. It looks for `vise_core.dll` (in the build folder, its `bin`, or a fork folder) and installs into the `plugins` folder next to it. It searches next to the zip, the running game, your usual folders, the top of each drive. If it can't find it, drag the build folder onto the window or paste its path.
 3. **Start your game** the way you always do.
 4. **Open [http://localhost:8080](http://localhost:8080)** in your browser and follow the Setup Wizard.
@@ -103,11 +103,11 @@ and `<plugins folder>\ViceNet\`. If there's no `plugins` folder next to `vise_co
 settings and saves there are kept. Or paste one line, with your two folders filled in:
 
 ```bat
-xcopy /e /i /y "C:\Downloads\ViceNet-2.2.36-vise\bin\plugins" "C:\Games\MyBuild\plugins"
+xcopy /e /i /y "C:\Downloads\ViceNet-2.2.37-vise\bin\plugins" "C:\Games\MyBuild\plugins"
 ```
 
 ```powershell
-Copy-Item -Recurse -Force "C:\Downloads\ViceNet-2.2.36-vise\bin\plugins\*" "C:\Games\MyBuild\plugins\"
+Copy-Item -Recurse -Force "C:\Downloads\ViceNet-2.2.37-vise\bin\plugins\*" "C:\Games\MyBuild\plugins\"
 ```
 
 The first path is the unzipped folder that has `install.bat` in it, then `\bin\plugins`; the second is the

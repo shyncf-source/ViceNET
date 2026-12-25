@@ -226,6 +226,9 @@ func apiV1(mux *http.ServeMux) {
 			CategoryStr             string `json:"categoryStr"`
 			CustomCategory          string `json:"customCategory"`
 			CallbackURL             string `json:"callbackUrl"`
+			// (2.2.37) optional retrieval metadata: a mod's actions only reach a line when they're relevant
+			apiActionMeta
+			ContextReqs []string `json:"contextRequirements"` // older name for requiredContext
 		}
 		if readJSON(r, &in) != nil || in.Name == "" {
 			fail(w, 400, "name is required")
@@ -255,6 +258,9 @@ func apiV1(mux *http.ServeMux) {
 			fail(w, 400, err.Error())
 			return
 		}
+		meta := in.apiActionMeta
+		meta.RequiredContext = append(meta.RequiredContext, in.ContextReqs...)
+		setActionMetaFull(in.Name, meta)
 		ok(w, nil)
 	})
 	h("GET /api/v1/actions/{name}", func(w http.ResponseWriter, r *http.Request) {
@@ -266,6 +272,7 @@ func apiV1(mux *http.ServeMux) {
 			fail(w, 404, "no API-registered action with that name (file actions are removed by deleting their YAML)")
 			return
 		}
+		dropActionMetaFromMod(r.PathValue("name")) // (2.2.37) out of the action index too
 		ok(w, nil)
 	})
 	h("POST /api/v1/actions/{name}/check", func(w http.ResponseWriter, r *http.Request) {

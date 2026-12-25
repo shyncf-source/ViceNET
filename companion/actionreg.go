@@ -450,6 +450,7 @@ func registerAPIAction(af ActionFile, mod string) error {
 	regMu.Lock()
 	registry[strings.ToLower(af.Name)] = d
 	regMu.Unlock()
+	invalidateActionIndex(af.Name) // (2.2.37) re-indexed for the context compiler on next use
 	updateConfig(func(c *Config) {
 		if _, ok := c.Actions[af.Name]; !ok {
 			c.Actions[af.Name] = ActionSetting{Enabled: af.Enabled}

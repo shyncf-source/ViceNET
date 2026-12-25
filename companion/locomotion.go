@@ -133,6 +133,17 @@ func locoNow(id string) locoState {
 func webLocomotion(mux *http.ServeMux) {
 	// (2.2.36) conversation intents (why someone came over, and whether it's been said), outfit transactions, and
 	// settling a quest payment left uncertain
+	mux.HandleFunc("GET /api/v1/context/reports", func(w http.ResponseWriter, r *http.Request) { // (2.2.37)
+		l := ctxReportsCopy()
+		var est, act []int
+		for _, x := range l {
+			est = append(est, x.Estimated)
+			if x.ActualTokens > 0 {
+				act = append(act, x.ActualTokens)
+			}
+		}
+		writeJSON(w, map[string]any{"reports": l, "median_estimated": medianInt(est), "median_actual": medianInt(act), "optimization_on": C().CtxOptimize})
+	})
 	mux.HandleFunc("GET /api/v1/intents", func(w http.ResponseWriter, r *http.Request) {
 		l, lg := intentSnapshot()
 		sort.Slice(l, func(i, j int) bool { return l[i].Created.After(l[j].Created) })

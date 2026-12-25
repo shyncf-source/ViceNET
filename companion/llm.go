@@ -85,24 +85,25 @@ func forLog(msgs []Msg) []Msg {
 
 // AICall is one logged request to an AI service (chat, speech-to-text or text-to-speech).
 type AICall struct {
-	ID        int64     `json:"id"`
-	Time      time.Time `json:"time"`
-	Kind      string    `json:"kind"` // chat, decision, stt, tts
-	Role      string    `json:"role"` // dialogue, actions, gamemaster, narration, reaction, test, stt, tts
-	Provider  string    `json:"provider"`
-	Model     string    `json:"model"`
-	URL       string    `json:"url"`
-	Request   []Msg     `json:"request,omitempty"`
-	Input     string    `json:"input,omitempty"` // tts text / stt audio size
-	Response  string    `json:"response"`
-	Error     string    `json:"error,omitempty"`
-	Status    int       `json:"status"`
-	LatencyMS int64     `json:"latency_ms"`
-	PromptTok int       `json:"prompt_tokens"`
-	OutTok    int       `json:"completion_tokens"`
-	CachedTok int       `json:"cached_tokens"`
-	Cost      float64   `json:"cost,omitempty"`
-	Who       string    `json:"who,omitempty"` // the NPC(s) it was for
+	ID        int64        `json:"id"`
+	Time      time.Time    `json:"time"`
+	Kind      string       `json:"kind"` // chat, decision, stt, tts
+	Role      string       `json:"role"` // dialogue, actions, gamemaster, narration, reaction, test, stt, tts
+	Provider  string       `json:"provider"`
+	Model     string       `json:"model"`
+	URL       string       `json:"url"`
+	Request   []Msg        `json:"request,omitempty"`
+	Input     string       `json:"input,omitempty"` // tts text / stt audio size
+	Response  string       `json:"response"`
+	Error     string       `json:"error,omitempty"`
+	Status    int          `json:"status"`
+	LatencyMS int64        `json:"latency_ms"`
+	PromptTok int          `json:"prompt_tokens"`
+	OutTok    int          `json:"completion_tokens"`
+	CachedTok int          `json:"cached_tokens"`
+	Cost      float64      `json:"cost,omitempty"`
+	Who       string       `json:"who,omitempty"`     // the NPC(s) it was for
+	Context   *ctxCallInfo `json:"context,omitempty"` // (2.2.37) how the dialogue context was compiled
 }
 
 var (
@@ -166,6 +167,12 @@ func recordCall(c *AICall) {
 	c.ID = callID
 	if c.Who != "" {
 		lastCallBy[c.Who] = c.ID
+		if v, ok := pendingCtx.LoadAndDelete(c.Who); ok && c.Kind == "chat" { // (2.2.37) the breakdown, with the real usage
+			r := v.(*ctxReport)
+			r.ActualTokens, r.CachedTokens, r.TotalMS = c.PromptTok, c.CachedTok, c.LatencyMS
+			c.Context = &ctxCallInfo{Profile: string(r.Profile), Budget: r.Budget, Estimated: r.Estimated, Sections: r.Sections,
+				Eligible: r.Eligible, Selected: len(r.Selected), Excluded: r.Excluded, Memories: r.Memories, Events: r.Events, CompileMS: r.CompileMS, Evicted: r.Evicted}
+		}
 	}
 	calls = append(calls, c)
 	if len(calls) > maxCallsKept { // (2.0.51) 4000 kept (was 1000); the dashboard shows them 1000 at a time
