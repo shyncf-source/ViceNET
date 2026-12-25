@@ -254,13 +254,6 @@ shows the real address):
 
 Then, in game: press the text-box key (F3 by default) and type, or hold push-to-talk (N) and speak.
 
-### Provider logos
-
-The wizard shows a logo next to each service when one exists in `bin\plugins\ViceNet\logos\<id>.png`
-(`openrouter.png`, `nanogpt.png`, `inworld.png`, `elevenlabs.png`, `piper.png`, `whisper_local.png`...).
-Logos are the services' trademarks, so none ship with ViceNet. Without one the wizard shows the service's
-initials.
-
 ## Controls
 
 All keys can be changed in the Setup Wizard or under **Settings → Keys**. Any key works, with or without
@@ -403,7 +396,7 @@ Plugins (Vice Hearts, Sever...) have their own options on the Plugins page.
 Settings live in `bin\plugins\ViceNet\config.json` and are kept across updates.
 
 ## Gameplay systems
-
+![Cover Image](assets/companions.png)
 - **Who you're talking to.** A Decisions call combines who you face, distance, the conversation so far and names
   said. The text-box menu can also pick someone directly.
 - **Traits and demeanour.** Most people are calm, friendly and decent, city locals especially. Hard cases come from
