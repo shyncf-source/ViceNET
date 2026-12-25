@@ -1206,9 +1206,8 @@ func wearDescribedRX(who string, descs []string, alsoOff []string) outfitResult 
 		add = append(add, it.ID)
 		names = append(names, clothingName(it.ID))
 		nameOf[kitOf(it.ID)] = clothingName(it.ID)
-		cf := conflicts(it.Category)
-		for _, p := range cur {
-			if cf[p.Category] && p.ID != it.ID {
+		for _, p := range cur { // (2.2.39) the game's slots when known, else the categories
+			if p.ID != it.ID && pieceConflicts(it.ID, it.Category, p.ID, p.Category) && indexOf(rm, p.ID) < 0 {
 				rm = append(rm, p.ID)
 			}
 		}
@@ -1632,7 +1631,7 @@ func dressForPlace(p Ped, n NPC, r OutfitRule, say bool) {
 				keepNew = true
 			}
 		}
-		if offCats[x.Category] && !keepNew {
+		if (offCats[x.Category] || slotTaken(add, x.ID)) && !keepNew {
 			rm = append(rm, x.ID)
 		}
 	}

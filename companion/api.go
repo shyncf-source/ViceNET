@@ -521,6 +521,17 @@ func apiV1(mux *http.ServeMux) {
 			fail(w, 400, "speaker and text are required")
 			return
 		}
+		if id, found := resolveActorID(in.Speaker); found { // (2.2.39) any of the person's IDs
+			in.Speaker = id
+		}
+		if in.Listener != "" {
+			id, found := resolveActorID(in.Listener)
+			if !found {
+				fail(w, 404, "no such listener around: "+in.Listener)
+				return
+			}
+			in.Listener = id
+		}
 		n := npcSnapshot(in.Speaker)
 		if in.Remember == nil || *in.Remember {
 			addDialogue(in.Speaker, in.Listener, in.Text, "api", false, "")
@@ -547,8 +558,27 @@ func apiV1(mux *http.ServeMux) {
 			return
 		}
 		npc, tgt, trig := in.NPC, firstNonEmpty(in.Target, "player"), in.Trigger
+		// (2.2.39) actors by any ID (ped id, ViceNet ID, key, UUID), name knowledge irrelevant; "auto": the
+		// recipient is chosen like an unsolicited line's; a target that isn't around is an error, never the player
+		if id, found := resolveActorID(npc); found {
+			npc = id
+		} else {
+			fail(w, 404, "no such speaker around: "+in.NPC)
+			return
+		}
+		switch strings.ToLower(tgt) {
+		case "auto":
+			tgt = autoRecipient("", "")
+		default:
+			id, found := resolveActorID(tgt)
+			if !found {
+				fail(w, 404, "no such target around: "+in.Target+" (it isn't sent to the player instead)")
+				return
+			}
+			tgt = id
+		}
 		requestSpeak(P1Directed, "", trig, 0, func(t *SpeechTurn) { npcRespondT(npc, tgt, trig, 0, t) })
-		ok(w, nil)
+		ok(w, map[string]any{"npc": npc, "target": tgt})
 	})
 	h("POST /api/v1/dialogue/purge", func(w http.ResponseWriter, r *http.Request) {
 		// PurgeDialogue: clears audio, the line being written and every waiting request to speak

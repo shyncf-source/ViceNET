@@ -510,7 +510,7 @@ func (s *ctxSection) render() string {
 }
 
 // critical notes: kept whatever the budget (what they came to say, a quest, money, a fight, naming, posture...)
-var criticalNoteRe = regexp.MustCompile(`(?i)^\[(FIRST LINE|WHY YOU CAME)\]|quest|mission|job you|the job|owe|debt|paid|payment|agreed|deal|business|visit|came (here|over|to)|captive|hostage|gun|fight|danger|scared|police|wanted|whisper|sneak|quiet|hand in hand|holding (hands|hand)|don'?t know (their|his|her) name|you know (him|her|them) as|he/him|she/her|pronoun|dead|died|hurt|bleeding|wearing|outfit|tried to put on|on duty|your boss|customer|driving|you'?re in (the|a|his|her) car|introduce`)
+var criticalNoteRe = regexp.MustCompile(`(?i)^\[(FIRST LINE|WHY YOU CAME|PEOPLE HERE)\]|quest|mission|job you|the job|owe|debt|paid|payment|agreed|deal|business|visit|came (here|over|to)|captive|hostage|gun|fight|danger|scared|police|wanted|whisper|sneak|quiet|hand in hand|holding (hands|hand)|don'?t know (their|his|her) name|you know (him|her|them) as|he/him|she/her|pronoun|dead|died|hurt|bleeding|wearing|outfit|tried to put on|on duty|your boss|customer|driving|you'?re in (the|a|his|her) car|introduce`)
 
 func noteRank(note string, words map[string]bool) (critical bool, score int) {
 	if criticalNoteRe.MatchString(note) {
@@ -609,7 +609,7 @@ func compileDialogueContext(n NPC, s *Snapshot, speaker, target, trigger string,
 		}
 		if cr, sc := noteRank(l, words); cr {
 			// critical notes stay, but a long one is kept to its first sentences unless the line is a task
-			if prof != profTask && prof != profComplex && estTokens(l) > 110 {
+			if prof != profTask && prof != profComplex && estTokens(l) > 110 && !strings.HasPrefix(l, "[PEOPLE HERE]") {
 				l = trimSentences(l, 110)
 			}
 			crit = append(crit, l)
@@ -729,7 +729,7 @@ func compileDialogueContext(n NPC, s *Snapshot, speaker, target, trigger string,
 	if d := diaryForLine(n, said, mems); d != "" && prof != profSimple && prof != profAmbient { // (2.2.38)
 		secs = append(secs, &ctxSection{key: "diary", title: "WHAT YOU WROTE IN YOUR DIARY LATELY (how you feel about it; private)", text: d, evict: 6})
 	}
-	secs = append(secs, &ctxSection{key: "memories", title: "MEMORIES THAT COME TO MIND (only if they fit what's said now)", items: mems, evict: 7, minItems: 1})
+	secs = append(secs, &ctxSection{key: "memories", title: "MEMORIES THAT COME TO MIND (only if they fit what's said now; who said or did what stays as remembered; a look or reaction they don't mention, you didn't see: how it struck you is your impression)", items: mems, evict: 7, minItems: 1})
 	if lt, ok := data["Lately"].([]Recalled); ok && len(lt) > 0 && prof != profSimple && prof != profAmbient {
 		var l []string
 		for _, m := range lt {

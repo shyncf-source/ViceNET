@@ -199,49 +199,50 @@ type Config struct {
 	QuestIntelMinutes             int              `json:"quest_intel_minutes"` // (2.2.7) real minutes between IntelEngine's job offers (at least)
 	QuestInPerson                 bool             `json:"quest_in_person"`     // (2.2.38) people you know ask you for help face to face
 	QuestInPersonCooldownMin      int              `json:"quest_in_person_cooldown_min"`
-	MeetupIcon                    string           `json:"meetup_icon"`            // location | objective | dot
-	CompanionIcon                 string           `json:"companion_icon"`         // location | objective | dot
-	CompanionIconColour           string           `json:"companion_icon_colour"`  // friendly | yellow | blue | green | none
-	BoneLipsync                   bool             `json:"bone_lipsync"`           // 2.0.21: the jaw moves with the AI voice (face rig, experimental)
-	PreferBankVoice               bool             `json:"prefer_bank_voice"`      // 2.1.71: Inworld/ElevenLabs: a person with a game voice-bank recording speaks with its clone, before a designed or first voice
-	OutfitKeep                    bool             `json:"outfit_keep"`            // 2.1.74: companions keep their outfit (put back on when it's gone)
-	OutfitEnv                     bool             `json:"outfit_env"`             // 2.1.74: companions dress for the place (OutfitRules)
-	OutfitEnvSay                  bool             `json:"outfit_env_say"`         // 2.1.74: ... and say so
-	OutfitRules                   []OutfitRule     `json:"outfit_rules"`           // 2.1.74
-	OutfitJudge                   bool             `json:"outfit_judge"`           // 2.1.75: people change by themselves when their clothes don't suit the place
-	OutfitJudgeSay                bool             `json:"outfit_judge_say"`       // 2.1.75: ... and say so
-	OutfitJudgeOthers             bool             `json:"outfit_judge_others"`    // 2.1.75: also people talking with the player (not just companions)
-	OutfitJudgeGapMin             float64          `json:"outfit_judge_gap_min"`   // 2.1.75: at most one check every N minutes
-	OutfitJudgeChance             float64          `json:"outfit_judge_chance"`    // 2.1.75: when someone would change, how often they really do
-	BankMakeRoom                  bool             `json:"bank_make_room"`         // 2.1.73: at the plan's voice limit, ViceNet's own older voices make way for voice-bank clones
-	VoiceBankVotes                int              `json:"voice_bank_votes"`       // 2.1.73: how many of someone's lines must agree on a voice bank before it's theirs
-	LipsyncDelayMs                int              `json:"lipsync_delay_ms"`       // 2.1.71: VISE starts a line's audio this long after it's asked to; the mouth waits as long
-	LipsyncStrength               int              `json:"lipsync_strength"`       // 2.1.71: how far mouths open and shape (%)
-	AIOn                          bool             `json:"ai_on"`                  // 2.0.89: the master switch: off, no AI calls at all
-	CompanionsCarShoot            bool             `json:"companions_car_shoot"`   // (2.1.28) companions riding with you shoot from the car in your fights
-	CompanionCombatNav            bool             `json:"companion_combat_nav"`   // (2.1.38) in a fight companions keep to the player's side
-	CombatLeashM                  int              `json:"combat_leash_m"`         // farther than this from the player in a fight: brought back
-	CombatBackM                   int              `json:"combat_back_m"`          // brought back to this distance, then they fight on
-	CopsTargetComps               bool             `json:"cops_target_companions"` // (2.1.41) your enemies (the police too) fight your companions too
-	PartnerRels                   map[string]int64 `json:"partner_rels,omitempty"` // (2.1.39) the story partner's relationship group per player model, learned in game
-	ExpPlayerRelGroup             bool             `json:"exp_player_rel_group"`   // (2.1.28 experimental) companions join the player's relationship group while theirs
-	CompanionsDrawGuns            bool             `json:"companions_draw_guns"`   // 2.1: companions draw their guns when the player does
-	HotWordMemories               bool             `json:"hot_word_memories"`      // 2.0.95: words many people overuse go into everyone's memory; off by default
-	TalkPromptMode                string           `json:"talk_prompt_mode"`       // 2.0.92: what the TALK prompt (F) does: "textbox" (open it, them picked) or "voice" (pick them for voice chat)
-	NPCOutfitVision               bool             `json:"npc_outfit_vision"`      // (2.1.28) the Vision model reads what kept NPCs wear (when no mod sent their pieces)
-	PlayerOutfitVision            bool             `json:"player_outfit_vision"`   // 2.0.90: the Vision model reads what the player wears (once per outfit)
-	CarStopEvents                 bool             `json:"car_stop_events"`        // 2.0.90: refuel / repair / respray events
-	AreaEvents                    bool             `json:"area_events"`            // 2.1.2: county / town / district crossings are events
-	StartupNPCWipe                string           `json:"startup_npc_wipe"`       // 2.1.12: off | half | 75 | all of the non-persistent people at game start
-	SubsOffscreenBottom           bool             `json:"subs_offscreen_bottom"`  // 2.1.12: a nearby NPC's line moves to the bottom when they're off screen (off: it isn't shown)
-	AreaReactions                 bool             `json:"area_reactions"`         // 2.1.2: a companion speaks up on a county or town change
-	NPCManage                     bool             `json:"npc_manage"`             // 2.0.26: MANAGE in the corner menu (2.0.88: companions only, no PERSIST)
-	NPCManageRange                float64          `json:"npc_manage_range"`       // 2.0.88: how close (m) you stand to a companion for MANAGE
-	GamePhone                     bool             `json:"game_phone"`             // 2.0.28: the F2 phone drawn inside the game phone (VISE 0.4's phone app shell)
-	SubtitleMode                  string           `json:"subtitle_mode"`          // overhead (AI lines of NPCs on screen above their head) or bottom
-	OverheadHeight                float64          `json:"overhead_height"`        // metres above the NPC's position (about the top of the head = 1.0)
-	OverheadSize                  float64          `json:"overhead_size"`          // text size
-	OverheadMaxDist               float64          `json:"overhead_max_dist"`      // further than this: at the bottom
+	CompanionCasualQuests         bool             `json:"companion_casual_quests"` // (2.2.39) companions can ask for small things in person and be part of jobs (never receiving)
+	MeetupIcon                    string           `json:"meetup_icon"`             // location | objective | dot
+	CompanionIcon                 string           `json:"companion_icon"`          // location | objective | dot
+	CompanionIconColour           string           `json:"companion_icon_colour"`   // friendly | yellow | blue | green | none
+	BoneLipsync                   bool             `json:"bone_lipsync"`            // 2.0.21: the jaw moves with the AI voice (face rig, experimental)
+	PreferBankVoice               bool             `json:"prefer_bank_voice"`       // 2.1.71: Inworld/ElevenLabs: a person with a game voice-bank recording speaks with its clone, before a designed or first voice
+	OutfitKeep                    bool             `json:"outfit_keep"`             // 2.1.74: companions keep their outfit (put back on when it's gone)
+	OutfitEnv                     bool             `json:"outfit_env"`              // 2.1.74: companions dress for the place (OutfitRules)
+	OutfitEnvSay                  bool             `json:"outfit_env_say"`          // 2.1.74: ... and say so
+	OutfitRules                   []OutfitRule     `json:"outfit_rules"`            // 2.1.74
+	OutfitJudge                   bool             `json:"outfit_judge"`            // 2.1.75: people change by themselves when their clothes don't suit the place
+	OutfitJudgeSay                bool             `json:"outfit_judge_say"`        // 2.1.75: ... and say so
+	OutfitJudgeOthers             bool             `json:"outfit_judge_others"`     // 2.1.75: also people talking with the player (not just companions)
+	OutfitJudgeGapMin             float64          `json:"outfit_judge_gap_min"`    // 2.1.75: at most one check every N minutes
+	OutfitJudgeChance             float64          `json:"outfit_judge_chance"`     // 2.1.75: when someone would change, how often they really do
+	BankMakeRoom                  bool             `json:"bank_make_room"`          // 2.1.73: at the plan's voice limit, ViceNet's own older voices make way for voice-bank clones
+	VoiceBankVotes                int              `json:"voice_bank_votes"`        // 2.1.73: how many of someone's lines must agree on a voice bank before it's theirs
+	LipsyncDelayMs                int              `json:"lipsync_delay_ms"`        // 2.1.71: VISE starts a line's audio this long after it's asked to; the mouth waits as long
+	LipsyncStrength               int              `json:"lipsync_strength"`        // 2.1.71: how far mouths open and shape (%)
+	AIOn                          bool             `json:"ai_on"`                   // 2.0.89: the master switch: off, no AI calls at all
+	CompanionsCarShoot            bool             `json:"companions_car_shoot"`    // (2.1.28) companions riding with you shoot from the car in your fights
+	CompanionCombatNav            bool             `json:"companion_combat_nav"`    // (2.1.38) in a fight companions keep to the player's side
+	CombatLeashM                  int              `json:"combat_leash_m"`          // farther than this from the player in a fight: brought back
+	CombatBackM                   int              `json:"combat_back_m"`           // brought back to this distance, then they fight on
+	CopsTargetComps               bool             `json:"cops_target_companions"`  // (2.1.41) your enemies (the police too) fight your companions too
+	PartnerRels                   map[string]int64 `json:"partner_rels,omitempty"`  // (2.1.39) the story partner's relationship group per player model, learned in game
+	ExpPlayerRelGroup             bool             `json:"exp_player_rel_group"`    // (2.1.28 experimental) companions join the player's relationship group while theirs
+	CompanionsDrawGuns            bool             `json:"companions_draw_guns"`    // 2.1: companions draw their guns when the player does
+	HotWordMemories               bool             `json:"hot_word_memories"`       // 2.0.95: words many people overuse go into everyone's memory; off by default
+	TalkPromptMode                string           `json:"talk_prompt_mode"`        // 2.0.92: what the TALK prompt (F) does: "textbox" (open it, them picked) or "voice" (pick them for voice chat)
+	NPCOutfitVision               bool             `json:"npc_outfit_vision"`       // (2.1.28) the Vision model reads what kept NPCs wear (when no mod sent their pieces)
+	PlayerOutfitVision            bool             `json:"player_outfit_vision"`    // 2.0.90: the Vision model reads what the player wears (once per outfit)
+	CarStopEvents                 bool             `json:"car_stop_events"`         // 2.0.90: refuel / repair / respray events
+	AreaEvents                    bool             `json:"area_events"`             // 2.1.2: county / town / district crossings are events
+	StartupNPCWipe                string           `json:"startup_npc_wipe"`        // 2.1.12: off | half | 75 | all of the non-persistent people at game start
+	SubsOffscreenBottom           bool             `json:"subs_offscreen_bottom"`   // 2.1.12: a nearby NPC's line moves to the bottom when they're off screen (off: it isn't shown)
+	AreaReactions                 bool             `json:"area_reactions"`          // 2.1.2: a companion speaks up on a county or town change
+	NPCManage                     bool             `json:"npc_manage"`              // 2.0.26: MANAGE in the corner menu (2.0.88: companions only, no PERSIST)
+	NPCManageRange                float64          `json:"npc_manage_range"`        // 2.0.88: how close (m) you stand to a companion for MANAGE
+	GamePhone                     bool             `json:"game_phone"`              // 2.0.28: the F2 phone drawn inside the game phone (VISE 0.4's phone app shell)
+	SubtitleMode                  string           `json:"subtitle_mode"`           // overhead (AI lines of NPCs on screen above their head) or bottom
+	OverheadHeight                float64          `json:"overhead_height"`         // metres above the NPC's position (about the top of the head = 1.0)
+	OverheadSize                  float64          `json:"overhead_size"`           // text size
+	OverheadMaxDist               float64          `json:"overhead_max_dist"`       // further than this: at the bottom
 	OverheadVanilla               bool             `json:"overhead_vanilla"`
 	OverheadMinAlpha              float64          `json:"overhead_min_alpha"` // overhead text at the max distance: this opaque (0..1)   // also the game's own lines (as written down)
 	KnowledgeMax                  int              `json:"knowledge_max"`      // at most this many World Knowledge entries per prompt
@@ -307,14 +308,31 @@ type Config struct {
 	CarFollowTask               string              `json:"car_follow_task"`                // (2.2.31) coord (default) | follow | escort
 	CarFollowSupervisorOverflow bool                `json:"car_follow_supervisor_overflow"` // (2.2.31) the overflow car on the supervisor too (off until proven)
 	// (2.2.37) the dialogue context compiler (ctxcompile.go)
-	CtxOptimize            bool               `json:"ctx_optimize"`                     // compact, budgeted dialogue context (off: the old prompts, unchanged)
-	CtxBudgetDefault       int                `json:"ctx_budget_default"`               // standard line (tokens)
-	CtxBudgetSimple        int                `json:"ctx_budget_simple"`                // greetings, short replies
-	CtxBudgetAmbient       int                `json:"ctx_budget_ambient"`               // NPC to NPC, muttering
-	CtxBudgetTask          int                `json:"ctx_budget_task"`                  // quests, business, staff, clothes, money
-	CtxBudgetComplex       int                `json:"ctx_budget_complex"`               // groups, history, hard decisions
-	CtxDynamicActions      bool               `json:"ctx_dynamic_actions"`              // only the relevant actions (off: every eligible one, compact)
-	CtxMaxActions          int                `json:"ctx_max_actions"`                  // relevant actions for a normal line
+	CtxOptimize       bool `json:"ctx_optimize"`        // compact, budgeted dialogue context (off: the old prompts, unchanged)
+	CtxBudgetDefault  int  `json:"ctx_budget_default"`  // standard line (tokens)
+	CtxBudgetSimple   int  `json:"ctx_budget_simple"`   // greetings, short replies
+	CtxBudgetAmbient  int  `json:"ctx_budget_ambient"`  // NPC to NPC, muttering
+	CtxBudgetTask     int  `json:"ctx_budget_task"`     // quests, business, staff, clothes, money
+	CtxBudgetComplex  int  `json:"ctx_budget_complex"`  // groups, history, hard decisions
+	CtxDynamicActions bool `json:"ctx_dynamic_actions"` // only the relevant actions (off: every eligible one, compact)
+	CtxMaxActions     int  `json:"ctx_max_actions"`     // relevant actions for a normal line
+	// (2.2.39) action retrieval, all tunable: how much each signal counts, what's required, how many get in
+	RetrWExplicit          float64            `json:"retr_w_explicit"`     // what was just said to them
+	RetrWRequest           float64            `json:"retr_w_request"`      // the open request being followed up
+	RetrWConversation      float64            `json:"retr_w_conversation"` // the last lines of the conversation
+	RetrWEntity            float64            `json:"retr_w_entity"`       // places and people just named
+	RetrWCommitment        float64            `json:"retr_w_commitment"`   // what's on their mind / their situation
+	RetrWState             float64            `json:"retr_w_state"`        // what they're doing (a tie-breaker)
+	RetrConvoLines         int                `json:"retr_convo_lines"`    // how many recent lines count as the conversation
+	RetrRequiredAt         float64            `json:"retr_required_at"`    // an explicit match this strong is required on the list
+	RetrMinScore           float64            `json:"retr_min_score"`      // below this an action never gets in
+	RetrRelativeCut        float64            `json:"retr_relative_cut"`   // and not below this share of the best match's score
+	RetrCapSimple          int                `json:"retr_cap_simple"`
+	RetrCapAmbient         int                `json:"retr_cap_ambient"`
+	RetrCapStandard        int                `json:"retr_cap_standard"`
+	RetrCapTask            int                `json:"retr_cap_task"`
+	RetrCapComplex         int                `json:"retr_cap_complex"`
+	RetrBias               map[string]float64 `json:"retr_bias,omitempty"`              // per action: added to its score (+ favours, - holds back)
 	CtxMaxMemories         int                `json:"ctx_max_memories"`                 // memories for a normal line
 	CtxMaxExchanges        int                `json:"ctx_max_exchanges"`                // recent exchanges in the history
 	CtxKnowledge           bool               `json:"ctx_knowledge"`                    // world knowledge, retrieved by what's said
@@ -587,6 +605,7 @@ func defaultConfig() *Config {
 		QuestIntelMinutes:             40,   // (2.2.7)
 		QuestInPerson:                 true, // (2.2.38)
 		QuestInPersonCooldownMin:      45,
+		CompanionCasualQuests:         true, // (2.2.39)
 		MeetupIcon:                    "location",
 		CompanionIcon:                 "location",
 		CompanionIconColour:           "friendly",
@@ -705,6 +724,9 @@ func defaultConfig() *Config {
 		CompanionStealth:              true,
 		CarFollowSupervisor:           true,
 		CtxOptimize:                   true, CtxBudgetDefault: 2000, CtxBudgetSimple: 800, CtxBudgetAmbient: 1200, CtxBudgetTask: 3000, CtxBudgetComplex: 4500,
+		RetrWExplicit: 3.5, RetrWRequest: 2.5, RetrWConversation: 2.0, RetrWEntity: 1.0, RetrWCommitment: 0.7, RetrWState: 0.3, // (2.2.39)
+		RetrConvoLines: 8, RetrRequiredAt: 2.5, RetrMinScore: 2.5, RetrRelativeCut: 0.4,
+		RetrCapSimple: 3, RetrCapAmbient: 4, RetrCapStandard: 6, RetrCapTask: 10, RetrCapComplex: 12,
 		CtxDynamicActions: true, CtxMaxActions: 8, CtxMaxMemories: 4, CtxMaxExchanges: 8, CtxKnowledge: true, CtxConditionalVehicles: true, CtxConditionalEnv: true,
 		CarFollowTask:            "coord",
 		GMDevelopments:           true,

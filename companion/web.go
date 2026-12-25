@@ -508,7 +508,12 @@ func api(mux *http.ServeMux) {
 		}
 		b, _ := json.Marshal(in)
 		var err error
-		updateConfig(func(c *Config) { err = json.Unmarshal(b, c) })
+		updateConfig(func(c *Config) {
+			if _, ok := in["retr_bias"]; ok {
+				c.RetrBias = nil // (2.2.39) replaced, not merged: a lean taken out is gone
+			}
+			err = json.Unmarshal(b, c)
+		})
 		if err != nil {
 			fail(w, 400, err.Error())
 			return

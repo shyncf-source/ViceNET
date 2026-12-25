@@ -138,7 +138,7 @@ var builtinRules = map[string]string{
 	"Flee":                   "is_bodyguard == false",
 	"HandsUp":                "is_in_vehicle == false",
 	"Cower":                  "is_in_vehicle == false",
-	"AttackPlayer":           "is_follower == false",
+	"AttackPlayer":           "is_follower == false; can_attack_player == true",
 	"AttackTarget":           "is_follower == true; player_ordered_attack() == true",
 	"StandDown":              "is_follower == true; player_said_calm_down() == true",
 	"SetHome":                "is_follower == true",

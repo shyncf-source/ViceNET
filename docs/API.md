@@ -557,6 +557,23 @@ POST /api/v1/quests
 | `standing_close` event | event bus | Short-lived. Data: `distance`, `threat` (1-5, also the importance). Actors: who's standing close, then the person. |
 | `SetPace` action | removed | The pace is set with `/pace` or the menus. |
 
+## What 2.2.39 added
+
+- **Settings:** `retr_w_explicit`, `retr_w_request`, `retr_w_conversation`, `retr_w_entity`, `retr_w_commitment`, `retr_w_state`, `retr_convo_lines`, `retr_required_at`, `retr_min_score`, `retr_relative_cut`, `retr_cap_simple|ambient|standard|task|complex`, `retr_bias` (a map of action name to number, replaced whole on save) and `companion_casual_quests`.
+- **POST /api/v1/dialogue/respond**
+  - `npc` and `target` take any of a person's IDs.
+  - `target: "auto"` lets the recipient be chosen.
+  - An unknown target answers 404; it no longer defaults to the player. An empty target still means the player.
+  - The answer includes the resolved `npc` and `target`.
+- **POST /api/v1/dialogue:** `speaker` and `listener` take any ID; an unknown `listener` answers 404.
+- **GET /api/v1/dialogue/routing:** each line's routing (requested, subject, candidates, final, name_known, reason, fallback, fallback_why, ai_picked, responder, dropped).
+- **GET /api/v1/combat:** people's combat, fear and protection state, and the recorded changes.
+- **GET /api/v1/memory/attribution?npc=:** that person's memories with the events behind them (facts: initiator, recipient, subject, executor, utterance, outcome, as_given), the replaced summaries and the recalled context.
+- **GET /api/v1/clothing/slots[?item=]:** where the game's slots came from, the IS_META_PED_USING_COMPONENT state, slot names, and an item's slots.
+- **Memories** have `events`, `facts` and `invalid`.
+- **Decorators:** `can_attack_player`; `can_ask_player_for_help` is now really set.
+- **ViceNet.asi commands:** `METAUSE <req> <ped> <hash,...>` and `PROTECT <ped> <1|0>`. It sends `{"t":"prot"}` when it takes a fight with the player off a protected person.
+
 ## What 2.2.38 added
 
 - `GET /api/v1/context/reports` now has `role_failures` (failed calls of roles with retries/JSON output: time, role, provider, model, who, why) and `by_role` (calls, tokens, cost per role). Each report's `retrieval` explains the action shortlist: the utterance, concepts, open request, follow-up flag, references, and each action's scores (required, selected or excluded, with reasons).

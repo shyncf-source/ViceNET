@@ -28,7 +28,7 @@ extern "C" void* memset(void* d, int c, size_t n) {
     return r;
 }
 
-#define VN_VERSION "2.2.38"
+#define VN_VERSION "2.2.39"
 
 namespace {
 
@@ -3409,9 +3409,27 @@ bool g_sneaking;
 // up to them in the conversation (AttackPlayer). Released once the player steps away or draws a weapon.
 bool g_calmNear = true;
 Entity g_calmed[16];
+// (2.2.39) danger near the player: shots fired, an explosion, or a fight going on around. The calm (no reactions
+// to bumps and passing scares near an unarmed player) is dropped at once then, so the game's own fear reactions
+// (running from gunfire, cowering, panicking) work for everyone, ViceNet's people included.
+constexpr uint64_t N_EXPLOSION_NEAR = 0x27D3446F29D227B9ull;  // (2.2.39) IS_EXPLOSION_IN_SPHERE
+uint64_t g_dangerUntil;
+bool dangerNear(const Entity& me, const Vector3& pc) {
+    uint64_t now = nowMs();
+    if (now < g_dangerUntil) return true;
+    bool d = PED::IS_PED_SHOOTING(me) || (nativeOk(N_EXPLOSION_NEAR) && FIRE::IS_EXPLOSION_IN_SPHERE(-1, pc, 60.f));
+    for (int i = 0; !d && i < g_pedCount; ++i) {
+        const Entity& p = g_peds[i];
+        if (!ENTITY::DOES_ENTITY_EXIST(p) || PED::IS_PED_DEAD_OR_DYING(p, TRUE)) continue;
+        if (dist3(ENTITY::GET_ENTITY_COORDS(p, FALSE), pc) > 50.f) continue;
+        if (PED::IS_PED_SHOOTING(p) || (PED::IS_PED_IN_COMBAT(p, Entity{}) && !findComp(p))) d = true;
+    }
+    if (d) g_dangerUntil = now + 15000;  // and for a while after: people don't calm down at once
+    return d;
+}
 void calmNear(const Entity& me, const Vector3& pc) {
     if (!nativeOk(N_BLOCK_EVENTS)) return;
-    bool armed = WEAPON::IS_PED_ARMED(me, 7) || PLAYER::IS_PLAYER_FREE_AIMING(PLAYER::GET_PLAYER_INDEX());
+    bool armed = WEAPON::IS_PED_ARMED(me, 7) || PLAYER::IS_PLAYER_FREE_AIMING(PLAYER::GET_PLAYER_INDEX()) || dangerNear(me, pc);
     for (auto& e : g_calmed) {
         if (!e.valid()) continue;
         bool keep = g_calmNear && !armed && ENTITY::DOES_ENTITY_EXIST(e) && !PED::IS_PED_DEAD_OR_DYING(e, TRUE) &&
@@ -3429,6 +3447,92 @@ void calmNear(const Entity& me, const Vector3& pc) {
         for (auto& e : g_calmed) if (e == p) have = true;
         if (have) continue;
         for (auto& e : g_calmed) if (!e.valid()) { e = p; PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, TRUE); break; }
+    }
+}
+// (2.2.39) Temporary event blocking with an owner, a purpose and a lifetime. ViceNet blocks the game's ambient
+// reactions only for a reason (someone it set on a fight keeps fighting; someone talked down doesn't jump back
+// in), and gives them back afterwards: before, an attack or a talk-down left a person deaf to gunfire for good.
+// Only people blocked here are unblocked here (never a companion: their script keeps its own settings).
+enum : uint8_t { EVB_ATTACK = 1, EVB_CALMDOWN = 2 };
+struct EvBlock { Entity p; uint8_t owners; uint64_t until, quietSince; };
+EvBlock g_evb[32];
+void evBlock(const Entity& p, uint8_t owner, uint64_t ms) {
+    if (!p.valid() || findComp(p) || !nativeOk(N_BLOCK_EVENTS)) return;
+    EvBlock* b = nullptr;
+    for (auto& x : g_evb) if (x.p == p) { b = &x; break; }
+    if (!b) for (auto& x : g_evb) if (!x.p.valid()) { b = &x; break; }
+    if (!b) return;
+    if (!b->p.valid()) *b = EvBlock{};
+    b->p = p; b->owners |= owner; b->quietSince = 0;
+    uint64_t u = nowMs() + ms;
+    if (u > b->until) b->until = u;
+    PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, TRUE);
+}
+void evRelease(const Entity& p, uint8_t owners) {
+    for (auto& x : g_evb) {
+        if (x.p != p) continue;
+        x.owners &= uint8_t(~owners);
+        if (!x.owners) {
+            if (ENTITY::DOES_ENTITY_EXIST(p) && !findComp(p) && nativeOk(N_BLOCK_EVENTS)) PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, FALSE);
+            x = EvBlock{};
+        }
+    }
+}
+void evBlockTick() {
+    uint64_t now = nowMs();
+    for (auto& x : g_evb) {
+        if (!x.p.valid()) continue;
+        if (!ENTITY::DOES_ENTITY_EXIST(x.p) || PED::IS_PED_DEAD_OR_DYING(x.p, TRUE)) { x = EvBlock{}; continue; }
+        if (findComp(x.p)) { x = EvBlock{}; continue; }  // became a companion: theirs now
+        if (x.owners & EVB_ATTACK) {
+            bool fighting = PED::IS_PED_IN_COMBAT(x.p, Entity{});
+            if (fighting) x.quietSince = 0; else if (!x.quietSince) x.quietSince = now;
+            // the fight is over (10 s without one, after the first 10 s) or 5 minutes passed: reactions back
+            if ((x.quietSince && now - x.quietSince > 10000 && now + 290000 > x.until) || now > x.until) evRelease(x.p, EVB_ATTACK);
+        }
+        if (x.p.valid() && (x.owners & EVB_CALMDOWN) && now > x.until) evRelease(x.p, EVB_CALMDOWN);
+    }
+}
+
+// (2.2.39) Friendly contact protection, in the game. The exe tells which people around are protected (a friend in
+// the player's contacts, or a companion). An attack order on the player for one of them is refused here too, and
+// one found in the game's own combat with the player (a collision, gunfire, a group fight) has that fight taken off
+// them: a companion's script takes them back; anyone else backs away from the player (or cowers when the player has
+// a gun out). Fights with anyone else are left alone: they still defend themselves and fight real enemies.
+Entity g_prot[48];
+uint64_t g_protFixAt[48];
+int g_protFixes[48];
+bool isFriendProt(const Entity& p) {
+    if (!p.valid()) return false;
+    for (auto& e : g_prot) if (e == p) return true;
+    return false;
+}
+void setProtected(const Entity& p, bool on) {
+    for (int i = 0; i < 48; ++i) if (g_prot[i] == p) { if (!on) { g_prot[i] = Entity{}; g_protFixes[i] = 0; } return; }
+    if (!on) return;
+    for (int i = 0; i < 48; ++i) if (!g_prot[i].valid()) { g_prot[i] = p; g_protFixAt[i] = 0; g_protFixes[i] = 0; return; }
+}
+void protTick(const Entity& me, const Vector3& pc) {
+    uint64_t now = nowMs();
+    bool meArmed = WEAPON::IS_PED_ARMED(me, 6) || PLAYER::IS_PLAYER_FREE_AIMING(PLAYER::GET_PLAYER_INDEX());
+    for (int i = 0; i < 48; ++i) {
+        Entity& p = g_prot[i];
+        if (!p.valid()) continue;
+        if (!ENTITY::DOES_ENTITY_EXIST(p)) { p = Entity{}; continue; }
+        if (PED::IS_PED_DEAD_OR_DYING(p, TRUE) || dist3(ENTITY::GET_ENTITY_COORDS(p, FALSE), pc) > 100.f) continue;
+        if (!PED::IS_PED_IN_COMBAT(p, me)) continue;
+        if (now - g_protFixAt[i] < 1500) continue;  // the fix is under way: not re-given every frame
+        g_protFixAt[i] = now; ++g_protFixes[i];
+        TASK::CLEAR_PED_TASKS(p, FALSE, FALSE);  // the attack on you, not their whole state
+        if (!findComp(p)) {
+            if (meArmed) TASK::TASK_COWER(p, 6000, me, 0);
+            else TASK::TASK_FLEE_PED(p, me, 0, 0);  // backs off from you
+        }
+        Out& o = g_out; o.reset();
+        o.ch('{'); o.key("t"); o.str("prot"); o.key("id"); o.id(p); o.ki("n", g_protFixes[i]);
+        o.key("what"); o.str(findComp(p) ? "companion in a fight with you" : (meArmed ? "in a fight with you: cowering" : "in a fight with you: backing away"));
+        o.ch('}');
+        sendLine();
     }
 }
 bool g_lipsync = true;  // LIPSYNC 0|1 from the companion
@@ -4140,6 +4244,8 @@ void sendSnapshot() {
     Vector3 pc = ENTITY::GET_ENTITY_COORDS(me, FALSE);
     scanPeds(me, pc);
     calmNear(me, pc);
+    evBlockTick();      // (2.2.39)
+    protTick(me, pc);   // (2.2.39)
     if (g_muteSpeech) applyMute(true);
     if (g_mutePain && nativeOk(N_DISABLE_PAIN))
         for (int i = 0; i < g_pedCount; ++i) if (!g_pedProt[i]) AUDIO::DISABLE_PED_PAIN_AUDIO(g_peds[i], TRUE);
@@ -5262,11 +5368,13 @@ void runAction(const char* name, const Entity& p, const Entity& target, const ch
         TASK::TASK_FLEE_PED(p, t, 0, 0);
     } else if (sstarts(name, "brawl")) {
         if (noInfighting(p, t)) return;  // (2.1.9) a companion never fights you or another companion
+        if (t == me && isFriendProt(p)) { logLine("ViceNet: a fist fight with the player for a friendly contact was refused"); return; }  // (2.2.39)
         // a fist fight: both put their weapons away, then fight (non-lethal unless someone draws)
         TASK::CLEAR_PED_TASKS(p, TRUE, FALSE);
         WEAPON::SET_CURRENT_PED_WEAPON(p, W_UNARMED, TRUE, 0, FALSE, FALSE, 4);
         PED::SET_PED_COMBAT_ATTRIBUTES(p, CF_FIGHT_ARMED_UNARMED, TRUE);
-        if (nativeOk(N_BLOCK_EVENTS)) PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, TRUE);
+        if (findComp(p)) { if (nativeOk(N_BLOCK_EVENTS)) PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, TRUE); }
+        else evBlock(p, EVB_ATTACK, 300000);  // (2.2.39) until the fight's over
         TASK::TASK_COMBAT_PED(p, t, 0, 0, 0, 0);
         PED::SET_PED_KEEP_TASK(p, TRUE);
         if (t != me && t.valid() && ENTITY::DOES_ENTITY_EXIST(t) && !pedProtected(t) && !isOurs(t)) {
@@ -5282,9 +5390,19 @@ void runAction(const char* name, const Entity& p, const Entity& target, const ch
     } else if (sstarts(name, "attack")) {
         aimDrop(p);  // (2.1.59) the aim re-issued every 2 s would take the fight back off them
         if (noInfighting(p, t)) return;  // (2.1.9) a companion never fights you or another companion
+        if (t == me && isFriendProt(p)) { logLine("ViceNet: an attack on the player for a friendly contact was refused"); return; }  // (2.2.39)
         // a fight the NPC chose: it sticks (no ambient reaction pulls them off it), they fight even unarmed and
-        // even someone of their own group; a target NPC fights back
-        if (nativeOk(N_BLOCK_EVENTS)) PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, TRUE);
+        // even someone of their own group; a target NPC fights back. (2.2.39) the block has a lifetime: the game's
+        // reactions come back once the fight is over
+        if (findComp(p)) { if (nativeOk(N_BLOCK_EVENTS)) PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, TRUE); }
+        else {
+            evBlock(p, EVB_ATTACK, 300000);
+            // (2.2.39) their own best gun in hand at once (they don't wait for you to draw); none: fists
+            if (!WEAPON::IS_PED_ARMED(p, 6)) {
+                uint32_t best = WEAPON::GET_BEST_PED_WEAPON(p, FALSE, FALSE);
+                if (best && best != W_UNARMED) WEAPON::SET_CURRENT_PED_WEAPON(p, best, TRUE, 0, FALSE, FALSE, 4);
+            }
+        }
         PED::SET_PED_COMBAT_ATTRIBUTES(p, CF_FIGHT_ARMED_UNARMED, TRUE);
         PED::SET_PED_COMBAT_ATTRIBUTES(p, CF_ALWAYS_FIGHT, TRUE);
         TASK::CLEAR_PED_TASKS(p, TRUE, FALSE);
@@ -5389,9 +5507,12 @@ void runAction(const char* name, const Entity& p, const Entity& target, const ch
         // Talked down: stop fighting, and ignore the fight around them for a while (the companion sends
         // "unblock" later) so they don't jump straight back in.
         TASK::CLEAR_PED_TASKS(p, FALSE, FALSE);
-        if (nativeOk(N_BLOCK_EVENTS)) PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, TRUE);
+        evRelease(p, EVB_ATTACK);
+        if (findComp(p)) { if (nativeOk(N_BLOCK_EVENTS)) PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, TRUE); }
+        else evBlock(p, EVB_CALMDOWN, 60000);  // (2.2.39) a minute, then the game's reactions are back
         if (nativeOk(N_TURN_TO_FACE)) turnToFace(p, t, 4000);
     } else if (sstarts(name, "unblock")) {
+        evRelease(p, EVB_ATTACK | EVB_CALMDOWN);
         if (!findComp(p) && nativeOk(N_BLOCK_EVENTS)) PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, FALSE);
     } else if (sstarts(name, "sit")) {
         // the nearest seat-like scenario point (chairs, benches, bar stools...) within 8 m
@@ -6879,6 +7000,31 @@ void clothListCmd(const char* req, const Entity& p) {
         o.ch(']');
     }
     o.ch('}');
+    sendLine();
+}
+// (2.2.39) PED::IS_META_PED_USING_COMPONENT (0xB9548C32BD16DC09: in build 1.0.2.1's native table, a ped and a
+// 32-bit hash, answers a bool). What the hash is (a slot, an item) isn't documented: the exe asks with both and
+// keeps whichever matches what the ped is known to wear. -1: the call faulted.
+static int metaUsing(Entity p, uint32_t h) {
+    __try { return _UNNAMED::_0xB9548C32BD16DC09(p, (int)h) ? 1 : 0; } __except (1) { return -1; }
+}
+void metaUseCmd(const char* req, const Entity& p, const char* list) {
+    Out& o = g_out; o.reset();
+    bool ok = p.valid() && ENTITY::DOES_ENTITY_EXIST(p) && ENTITY::IS_ENTITY_A_PED(p);
+    o.ch('{'); o.key("t"); o.str("metause"); o.key("req"); o.str(req); o.kb("ok", ok); o.key("r"); o.ch('[');
+    int n = 0;
+    for (const char* t = list; ok && t && *t && n < 64;) {
+        uint32_t h = 0; int k = 0;
+        while (*t && *t != ',' && k < 16) {
+            char c = *t++; ++k;
+            h = (h << 4) | (uint32_t)(c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 0);
+        }
+        while (*t && *t != ',') ++t;
+        if (*t == ',') ++t;
+        if (n++) o.ch(',');
+        o.i64(metaUsing(p, h));
+    }
+    o.ch(']'); o.ch('}');
     sendLine();
 }
 void clothSetCmd(const char* req, const Entity& p, const char* add, const char* rm) {
@@ -10689,6 +10835,15 @@ void handleLine(char* line) {
         // CLOTHLS <req> <ped>: (2.1.74) what they have on (clothStep's notes)
         char* req = nextField(s);
         clothListCmd(req, parseId(nextField(s)));
+    } else if (sstarts(cmd, "PROTECT")) {
+        // PROTECT <ped> <1|0>: (2.2.39) a friendly contact (or companion) who must never fight the player
+        Entity e = parseId(nextField(s));
+        setProtected(e, parseI(nextField(s)) != 0);
+    } else if (sstarts(cmd, "METAUSE")) {
+        // METAUSE <req> <ped> <hash,hash,...>: (2.2.39) IS_META_PED_USING_COMPONENT for each (1, 0, -1 = faulted)
+        char* req = nextField(s);
+        Entity e = parseId(nextField(s));
+        metaUseCmd(req, e, nextField(s));
     } else if (sstarts(cmd, "CLOTHSET")) {
         // CLOTHSET <req> <ped> <add|-> <remove|->: (2.1.74) dress them (clothStep)
         char* req = nextField(s);

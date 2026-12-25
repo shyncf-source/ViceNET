@@ -1,5 +1,73 @@
 # ViceNet changelog
 
+## 2.2.39
+
+**Fixed from 2.2.38:** "Asked for help in person" could never trigger. The rule behind RequestAssistance read a value that was never set, so the action was never offered. It's set now.
+
+**Action retrieval: every weight is a setting.** Settings → Framework → Action retrieval:
+- The weight of each signal: what was just said, the open request, the conversation, places and people just named, what's on their mind, and what they're doing.
+- How many recent lines count as the conversation.
+- How clear an ask must be for the action to be required on the list.
+- The lowest score that gets in, and the share of the best match an action must reach.
+- The most actions for each kind of line (greetings, NPC to NPC, normal, tasks, groups).
+- A lean per action, for example `ChangeDestination:+2, BringFriend:-3`.
+- "Back to the defaults" puts them all back. Each line's scores show in Debug → Context & tokens → "actions why".
+
+**Companion casual quests** (Settings → Quests, on by default):
+- Your companion can ask you in person for something small to do together today: no long trip, 1 to 3 steps, half a game day.
+- Companions can also be part of other jobs.
+- They're never on the receiving end: no step hands them a thing, money or a car, and none takes them away from you (escorted, dropped off, recruited). A job that breaks this is rejected and IntelEngine writes another.
+- Off: companions are never part of a job, as before.
+
+**The game's own clothing slots**
+- When Hot-CofVIe is installed and has written its catalogue, ViceNet reads each item's slots from it. The catalogue is read from the game's item database: on your PC, 4,859 items with shirt 025DD593, legs 7B3AF719, feet 85FC2386, head A037E99F, helmet 54C8D2BE and so on. The slot names come from Hot-CofVIe's categories.ini.
+- Two items replace each other only when they share a slot. A dress (shirt and legs slots) replaces the shirt and pants but keeps the jacket.
+- Without Hot-CofVIe, slots come from categories, as in 2.2.38. Nothing of Hot-CofVIe's is shipped and it isn't required.
+- IS_META_PED_USING_COMPONENT (0xB9548C32BD16DC09, in build 1.0.2.1's native table) is now called. What its hash argument means isn't documented, so ViceNet works it out on real people: it asks with slots and with item ids, and keeps whichever matches what they're known to wear, twice in a row.
+  - Once worked out, it's a second check after each outfit change.
+  - If it faults or never matches, it's turned off.
+  - Its state shows on the Outfit tab.
+
+**Who a line is said to (dialogue recipients)**
+- Lines are routed by actor, never by name. Not knowing someone's name, no introduction or no persistent record never decides who can be spoken to. Names stay masked in the prompt.
+- Every line gets compact references to the people around, with what's theirs: "[A2] unknown woman: with Jason (his companion); rifle on her back". The rifle is hers, not Jason's.
+- **Unsolicited lines** (reactions to what someone did) go to whoever the line is about, then the conversation partner, then who's close. The player gets no automatic priority.
+  - The model can correct this in the same reply with a first line "TO: A2". It's resolved before the line is played; no extra call.
+  - The speaker turns to the new listener, never out of a seat, a lean or furniture.
+- **Someone gone before the line:** another fitting person only, otherwise the line is dropped. It never goes to the player instead.
+  - The Game Master's event reactions went to the player whenever the one they were about wasn't there. They no longer do.
+  - The crash reactions of a driver you weren't riding with went to you. Now they go to their passengers, or they say it to themselves.
+- **The recipient answers.** Dana → your companion: your companion answers Dana, and Jason isn't pulled in.
+- **API:** /api/v1/dialogue/respond and /api/v1/dialogue take any of a person's IDs (ped id, ViceNet ID, key, UUID).
+  - `"target":"auto"` lets the recipient be chosen.
+  - A target that isn't around is now an error (404), never the player.
+- **Debug → Locomotion & talk → Dialogue routing:** who was asked for, the candidates, who it went to, why, whether their name is known, any fallback and why, and who answers.
+
+**Combat, fear and friendly contacts**
+Traced causes and fixes, all checked against build 1.0.2.1's native table:
+- **Hostiles who walked up and waited:** after the attack order, their arrival line put the conversation package and a "face" turn on them. That replaced the game's combat task, so they stood there until you drew.
+  - Someone ViceNet set on a fight now keeps it: no talk package, turn or walk replaces it.
+  - An attacker with a gun in their inventory draws their best one at once (GET_BEST_PED_WEAPON, SET_CURRENT_PED_WEAPON); with none, fists.
+- **Fear reactions lost after dealing with ViceNet:**
+  - An attack, a fist fight or a talk-down blocked the game's ambient reactions (SET_BLOCKING_OF_NON_TEMPORARY_EVENTS) and never gave them back. Each block now has an owner and a lifetime and is given back: 10 s after the fight ends (at most 5 minutes), or 1 minute after a talk-down.
+  - The calm near an unarmed player is dropped the moment there's danger nearby: shots fired, an explosion or a fight within 50 m (IS_PED_SHOOTING, IS_EXPLOSION_IN_SPHERE, IS_PED_IN_COMBAT). It stays dropped for 15 s.
+  - Someone fleeing or cowering from a real threat keeps the game's fear task: no conversation package, turn, walk or spot activity replaces it. Companions are left to their own script, unchanged.
+- **Friendly contact protection:** someone in your contacts AND Friend or closer never attacks you. It's checked in one place (canActorAttackTarget):
+  - The AI isn't offered AttackPlayer for them.
+  - Every attack, fist fight, drive-by or aim at you that any part of ViceNet (visits, quests, business visits, API mods) tries to send for them is refused before it's sent.
+  - A hostile visit is never started for them; IntelEngine is told and picks someone else.
+  - In the game, ViceNet.asi refuses the order too. If one of them is found in the game's own combat with you (a bump, gunfire, a group fight), that fight is taken off them: they back away, or cower if you have a gun out.
+  - They still fight real enemies, defend themselves and flee. Falling below Friend through what you really did ends the protection; a mood never does.
+- **Debug → Locomotion & talk → Combat, fear and friendly protection:** each person's fight and fear state, target, weapon, level, contact, protection and owner, plus the refused and interrupted attacks. Only changes are recorded.
+
+**Who did what (memory attribution)**
+- Each person's memory is now written from the event's roles, from where they stood. "[you overheard] Jason said to an unfamiliar man: 'Back up.' (asked or told; whether it was done isn't known from this)" — never "he told him".
+- A written memory that swaps who said it, or turns something overheard into "told me", isn't kept. The plain record of the lines is kept instead; no extra AI call.
+- Memories keep the IDs of the events they came from. A memory that contradicts its events is never recalled or copied into a diary.
+- The memory and dialogue prompts say a request isn't proof it was done, and that a look or reaction nobody saw is an impression, not a fact.
+- Shouts and muttering overheard are remembered with the speaker's name only if it's known.
+- **Debug → Context & tokens → Who did what:** look someone up to see their memories with the events behind them (initiator, recipient, subject, executor, what was said, how it was given to them), plus the replaced summaries.
+
 ## 2.2.38
 
 **Actions follow what was asked, not who's standing there.** In your last session, BringFriend was offered on 83 of 173 lines, every line got exactly 3 actions, and Wanda never got ChangeDestination when you asked her for the GPS.

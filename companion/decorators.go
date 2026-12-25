@@ -335,6 +335,8 @@ func actorInfo(id string) map[string]any {
 	m["assistAskOpen"] = ipOpen                    // (2.2.38) AcceptAssistanceQuest / DeclineAssistanceQuest
 	m["askedForNumber"] = playerAskedForNumber(*n) // (2.0.61) ShareNumber
 	if ok && s != nil {
+		m["canAskHelp"] = canAskInPerson(p, *n, s)                             // (2.2.38) RequestAssistance (the 2.2.38 build never set it)
+		m["canAttackPlayer"], _ = canActorAttackTarget(p.ID, "player", "rule") // (2.2.39) the one hostility check
 		m["health"] = int64(p.HP)
 		m["isDead"] = p.Dead
 		m["isInCombat"] = p.Combat
@@ -476,7 +478,8 @@ func init() {
 	boolDeco("customer_at_counter", "(2.2.11) At work with a walk-in customer in front of them (ServeCustomer / TurnAwayCustomer).", func(m map[string]any) bool { return jTruthy(m["custAt"]) })
 	boolDeco("is_customer", "(2.2.11) A walk-in customer talking to the staff (CustomerDone).", func(m map[string]any) bool { return jTruthy(m["custSelf"]) })
 	boolDeco("mission_handover", "(2.2.11) Hands the player something for a mission step they're in (AcquireItem).", func(m map[string]any) bool { return jTruthy(m["questHandover"]) })
-	boolDeco("can_ask_player_for_help", "(2.2.38) They know the player well enough to ask him for help in person now (RequestAssistance): a contact, not a companion, not asked lately.", func(m map[string]any) bool { return jTruthy(m["canAskHelp"]) })
+	boolDeco("can_attack_player", "(2.2.39) They may attack the player: not a companion, and not a friend (Friend or closer) who's in the player's contacts.", func(m map[string]any) bool { return jTruthy(m["canAttackPlayer"]) })
+	boolDeco("can_ask_player_for_help", "(2.2.38) They know the player well enough to ask him for help in person now (RequestAssistance): a contact, or a companion asking something small (Companion casual quests on); not asked lately.", func(m map[string]any) bool { return jTruthy(m["canAskHelp"]) })
 	boolDeco("assistance_ask_open", "(2.2.38) They asked the player for help in person and it waits on his answer (AcceptAssistanceQuest / DeclineAssistanceQuest).", func(m map[string]any) bool { return jTruthy(m["assistAskOpen"]) })
 	boolDeco("business_visit_open", "(2.2.10) On a business visit to the player's place that hasn't been decided yet (BizAgreed / BizRefused).", func(m map[string]any) bool { return jTruthy(m["bizOpen"]) })
 	boolDeco("number_talk_ok", "(2.0.61) A real conversation with the player (3+ lines each way in the last 30 min) where numbers or plans came up, and they haven't attacked the player in the last 2 hours.", func(m map[string]any) bool { return jTruthy(m["numberTalkOK"]) })

@@ -589,6 +589,20 @@ func npcRespond(speaker, target, trigger string, chain int) {
 
 // npcRespondT: the same within a speech turn (turns.go): the line is dropped if a higher priority replaced it.
 func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
+	// (2.2.39) an unsolicited line: who it's said to is chosen (recipient.go), never the player by default
+	autoPref, autoSubj, auto := parseAutoRecipient(target)
+	var route *routeRec
+	if auto {
+		t, rec := chooseRecipient(currentWorld(), speaker, autoPref, autoSubj, trigger)
+		if t == "" {
+			keepRoute(rec)
+			talkRouteNote(fmt.Sprintf("%s's line wasn't said: %s", npcName(speaker), firstNonEmpty(rec.FallbackWhy, rec.Reason)))
+			return
+		}
+		target, route = t, &rec
+	} else if target != "" && target != "player" && target != "self" && target != "phone" && target != noID {
+		route = &routeRec{Time: time.Now(), Speaker: speaker, SpeakerName: npcName(speaker), Requested: target, Final: target, Reason: "directed", Responder: target, Line: truncate(trigger, 100)}
+	}
 	tr := beginTrace(speaker, target, trigger) // (2.2.28) timed stage by stage
 	defer tr.finish()
 	noteTalkRequest(speaker)              // (2.1.95) one line per thing that happens: the mood reaction waits for this
@@ -836,6 +850,17 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 			data["PluginContext"] = append(data["PluginContext"].([]string), in)
 		}
 	}
+	// (2.2.39) who's here, with what's theirs (A1, A2...): a rifle on a companion's back is hers; an unsolicited
+	// line may say who it's for ("TO: A2")
+	var refs []actorRef
+	if !selfTalk && speaker != "player" {
+		refs = buildActorRefs(s, speaker, target, autoSubj)
+		if note := actorRefsNote(refs, target, auto); note != "" {
+			if pc, ok := data["PluginContext"].([]string); ok {
+				data["PluginContext"] = append(pc, note)
+			}
+		}
+	}
 	if speaker != "" && speaker != "player" { // (2.1.41) the rest of the prompt too: fight facts, notes, who's
 		// around and who they're talking to. A stranger's name (an enemy, a cop, someone across the street)
 		// becomes their look everywhere, not only in the events (2.1.29); words someone said stay as heard.
@@ -934,6 +959,47 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 		docWrite("turn", n.Name+"'s line was replaced by a more urgent one before it was spoken")
 		return
 	}
+	reply, toRef := splitTo(reply) // (2.2.39) who an unsolicited line is for, when the model chose
+	if auto && toRef != "" {
+		if id, ok := resolveRef(refs, toRef, s, speaker); ok && id != target {
+			prevT := target
+			target = id
+			targetName, targetNameKnown = actorName(speaker, id, s)
+			if !targetNameKnown {
+				targetName = map[bool]string{true: "a man", false: "a woman"}[npcSnapshot(id).Male] + " whose name you don't know"
+			}
+			if route != nil {
+				route.AIPicked = toRef
+				route.Final, route.FinalName, route.NameKnown = id, targetName, targetNameKnown
+				route.Reason = "the speaker chose them (" + toRef + ")"
+				route.Responder = map[bool]string{true: "", false: id}[id == "player"]
+			}
+			// turned to the new one (never out of a seat, a lean or furniture; not in a fight or a car)
+			if !combat && !p.Veh && !seatedOrBusy(p) {
+				ft := id
+				if ft == "player" {
+					ft = noID
+				}
+				sendCmd("ACT", "face", speaker, ft, "")
+				go keepFacing(speaker, id)
+			}
+			if prevT != "player" && isCompanionID(prevT) && !isCompanionID(speaker) {
+				sendCmd("ACT", "talk_hold", prevT, noID, "0")
+			}
+			if id != "player" && isCompanionID(id) && !isCompanionID(speaker) {
+				sendCmd("ACT", "talk_hold", id, speaker, "45")
+			}
+		} else if !ok {
+			docWrite("decision", fmt.Sprintf("%s's line named %s, who isn't there: kept for %s", n.Name, toRef, npcNameOrPlayer(target)))
+		}
+	}
+	if route != nil {
+		route.Line = truncate(trigger, 100)
+		if route.FinalName == "" {
+			route.FinalName, route.NameKnown = actorName(speaker, route.Final, s)
+		}
+		keepRoute(*route)
+	}
 	reply, thought := splitThought(reply)
 	thought = maskUnknownNames(speaker, thought) // (2.2.13) their thoughts can't use a name they don't know either
 	reply, vibe, hasVibe := splitVibe(reply)     // (2.0.10) how the player's line landed (never spoken)
@@ -954,7 +1020,8 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 		if r.err != nil || r.text == "" {
 			return
 		}
-		rest, th := splitThought(r.text)
+		rest, _ := splitTo(r.text)
+		rest, th := splitThought(rest)
 		if thought == "" {
 			thought = maskUnknownNames(speaker, th)
 		}
@@ -2299,6 +2366,16 @@ func lineReady(sofar string) (string, bool) {
 	speechSeen, toneDone := false, false
 	var keep []string
 	for i, l := range lines {
+		if !speechSeen && toRefLineRe.MatchString(l) { // (2.2.39) "TO: A2" before the line: whole, then kept for splitTo
+			if i >= complete {
+				return "", false
+			}
+			keep = append(keep, l)
+			continue
+		}
+		if !speechSeen && i >= complete && strings.HasPrefix(strings.ToUpper(strings.TrimLeft(l, " *")), "TO") && len(strings.TrimSpace(l)) < 9 {
+			return "", false // "TO: A" still arriving
+		}
 		lab := replyLabelRe.FindStringSubmatch(l)
 		if lab == nil {
 			if i >= complete { // a line still being written: wait for it

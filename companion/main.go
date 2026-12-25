@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-const version = "2.2.38"
+const version = "2.2.39"
 
 var (
 	baseDir string // ...\mods\ViceNet
@@ -95,6 +95,13 @@ func main() {
 	go offersLoop()
 	go staffSandboxLoop()
 	go sxLoadLoop()
+	go runProtection() // (2.2.39) friendly contact protection, fear and fight state
+	go func() {        // (2.2.39) memories written with their events, checked against them once loaded
+		time.Sleep(20 * time.Second)
+		if n := recheckMemories(); n > 0 {
+			logf("memory attribution: %d memories contradicted their events and were set aside", n)
+		}
+	}()
 	// (2.2.38) dynamic bios retired: a bio is written once (or when you ask); diaries carry how people change
 	go runEncounters()
 	go runDiaries()

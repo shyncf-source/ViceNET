@@ -265,6 +265,16 @@ func outfitTx(who, pid, requested, mode string, add, rm []string, names map[stri
 			res.Removed = append(res.Removed, clothingName(kitOf(r)))
 		}
 	}
+	// (2.2.39) the game's own check (IS_META_PED_USING_COMPONENT), once it's known what it answers
+	go metaCalibrate(pid, items)
+	if not := metaCheckApplied(pid, res.AppliedKits); len(not) > 0 {
+		var nm []string
+		for _, k := range not {
+			nm = append(nm, clothingName(k))
+		}
+		res.Note = strings.TrimSpace(res.Note + " The game's own component check doesn't show " + strings.Join(nm, ", ") + " in use.")
+		outfitTxNote(fmt.Sprintf("%s: on the worn list but IS_META_PED_USING_COMPONENT says not in use: %s", npcName(pid), strings.Join(nm, ", ")))
+	}
 	// (2.2.38) a replacement that didn't go on: what it was replacing goes back on (never left without a shirt
 	// because the new one was refused)
 	if len(add) > 0 && len(res.Applied) == 0 && len(res.Removed) > 0 {

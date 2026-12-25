@@ -190,10 +190,15 @@ var actionDefs = []*ActionDef{
 		Effect: "cowers 10 s", When: "on foot", eligible: func(p Ped, n NPC, s *Snapshot) bool { return onFoot(p) },
 		run: func(s *Snapshot, n NPC, _ map[string]string) string { act("cower", n, "", ""); return "" }},
 	{Name: "AttackPlayer", Category: "Fear & fight", DefaultOn: true, Description: "Start a fight with the player. Only if truly provoked.",
-		Effect: "TASK_COMBAT_PED on the player", When: "not a companion", eligible: func(p Ped, n NPC, s *Snapshot) bool { return !n.Following },
+		Effect: "TASK_COMBAT_PED on the player", When: "not a companion, not a friend of theirs in their contacts", eligible: func(p Ped, n NPC, s *Snapshot) bool {
+			ok, _ := canActorAttackTarget(p.ID, "player", "eligible") // (2.2.39) friendly contacts never
+			return !n.Following && ok
+		},
 		run: func(s *Snapshot, n NPC, _ map[string]string) string {
-			if isCompanionNPC(n) {
-				return "" // (2.1.9) a companion never turns on you
+			if ok, why := canActorAttackTarget(n.ID, "player", "AttackPlayer"); !ok { // (2.1.9) / (2.2.39) checked again right before
+				noteCombat(n.ID, "refused", "AttackPlayer refused: "+why)
+
+				return ""
 			}
 			act("attack", n, "", "")
 			return n.Name + " is attacking you"

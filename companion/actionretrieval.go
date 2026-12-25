@@ -45,7 +45,44 @@ import (
 )
 
 // retrieval weights (Settings could expose them; these are the calibrated starting points)
+// retrW: the weights of the signals (2.2.39: from Settings → Framework → Action retrieval; these are the defaults).
 var retrW = struct{ explicit, request, convo, entity, commit, state float64 }{3.5, 2.5, 2.0, 1.0, 0.7, 0.3}
+
+// retrSettings (2.2.39): the user's retrieval settings, any out-of-range value back to its default.
+type retrSet struct {
+	explicit, request, convo, entity, commit, state float64
+	lines                                           int
+	requiredAt, minScore, relCut                    float64
+	caps                                            map[ctxProfile]int
+	bias                                            map[string]float64
+}
+
+func retrSettings() retrSet {
+	c := C()
+	w := func(v, def float64) float64 {
+		if v < 0 || v > 20 {
+			return def
+		}
+		return v
+	}
+	cp := func(v, def int) int {
+		if v < 1 || v > 40 {
+			return def
+		}
+		return v
+	}
+	r := retrSet{
+		explicit: w(c.RetrWExplicit, retrW.explicit), request: w(c.RetrWRequest, retrW.request), convo: w(c.RetrWConversation, retrW.convo),
+		entity: w(c.RetrWEntity, retrW.entity), commit: w(c.RetrWCommitment, retrW.commit), state: w(c.RetrWState, retrW.state),
+		lines: cp(c.RetrConvoLines, 8), requiredAt: w(c.RetrRequiredAt, 2.5), minScore: w(c.RetrMinScore, 2.5), relCut: c.RetrRelativeCut,
+		caps: map[ctxProfile]int{profSimple: cp(c.RetrCapSimple, 3), profAmbient: cp(c.RetrCapAmbient, 4), profStandard: cp(c.RetrCapStandard, 6), profTask: cp(c.RetrCapTask, 10), profComplex: cp(c.RetrCapComplex, 12)},
+		bias: c.RetrBias,
+	}
+	if r.relCut < 0 || r.relCut > 1 {
+		r.relCut = 0.4
+	}
+	return r
+}
 
 // conceptGroups: words that mean the same thing for finding an action. A line and an action that share a concept
 // match even with no word in common.
@@ -322,10 +359,11 @@ func retrieveActions(n NPC, speaker, target, said string, acts []*ActionDef, you
 	}
 	sort.Strings(rr.Concepts)
 	explW := ctxWords(said)
-	// the conversation (last 8 lines), newest weighing most
+	rs := retrSettings()
+	// the conversation (the last lines: 8 by default), newest weighing most
 	h := n.History
-	if len(h) > 8 {
-		h = h[len(h)-8:]
+	if len(h) > rs.lines {
+		h = h[len(h)-rs.lines:]
 	}
 	convC := map[string]float64{}
 	convW := map[string]float64{}
@@ -434,20 +472,24 @@ func retrieveActions(n NPC, speaker, target, said string, acts []*ActionDef, you
 		if m.always {
 			cm += 3 // a situational one (a business visit's yes / no): eligible means the situation is about it
 		}
-		s := retrW.explicit*e + retrW.request*r + retrW.convo*c + retrW.entity*en + retrW.commit*cm + retrW.state*st + float64(m.priority)*0.01
+		s := rs.explicit*e + rs.request*r + rs.convo*c + rs.entity*en + rs.commit*cm + rs.state*st + float64(m.priority)*0.01
+		if b, ok := rs.bias[a.Name]; ok && b != 0 { // (2.2.39) the user's own lean for this action
+			s += b
+			why = append(why, fmt.Sprintf("your bias %+.1f", b))
+		}
 		// mandatory: it clearly fulfils what was just asked, or the request being followed up
-		mandatory := (e >= 2.5 && toPlayer) || (r >= 4) || (m.always && cm > 0) || strings.Contains(strings.ToLower(said), strings.ToLower(a.Name))
+		mandatory := (e >= rs.requiredAt && toPlayer) || (r >= 4) || (m.always && cm > 0) || strings.Contains(strings.ToLower(said), strings.ToLower(a.Name))
 		l = append(l, sc{a, s, mandatory, why, e})
 	}
 	sort.SliceStable(l, func(i, j int) bool { return l[i].s > l[j].s })
-	capN := map[ctxProfile]int{profSimple: 3, profAmbient: 4, profStandard: 6, profTask: 10, profComplex: 12}[prof]
+	capN := rs.caps[prof]
 	if mx := C().CtxMaxActions; mx > 0 && mx < capN && prof != profTask && prof != profComplex {
 		capN = mx
 	}
 	// relevant at all, and not far behind the best match: nothing gets a slot just because there's room
-	minScore := 2.5
-	if len(l) > 0 && l[0].s*0.4 > minScore {
-		minScore = l[0].s * 0.4
+	minScore := rs.minScore
+	if len(l) > 0 && l[0].s*rs.relCut > minScore {
+		minScore = l[0].s * rs.relCut
 	}
 	n0 := 0
 	var newReq []string
@@ -460,7 +502,7 @@ func retrieveActions(n NPC, speaker, target, said string, acts []*ActionDef, you
 			if as.Why == "" {
 				as.Why = "explicit request"
 			}
-			if x.explS >= 2.5 {
+			if x.explS >= rs.requiredAt {
 				newReq = append(newReq, x.a.Name)
 			}
 		} else if n0 < capN && x.s >= minScore {

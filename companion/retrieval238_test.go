@@ -100,3 +100,21 @@ func TestChangeDestinationOnFoot(t *testing.T) {
 		t.Fatal("setting your GPS is possible with you on foot too")
 	}
 }
+
+// (2.2.39) the retrieval settings change the list: a negative lean keeps an action out, a big one puts it in.
+func TestRetrievalSettingsApply(t *testing.T) {
+	old := C()
+	defer updateConfig(func(c *Config) { *c = old })
+	r := retrSettings()
+	if r.explicit != 3.5 || r.caps[profStandard] != 6 || r.relCut != 0.4 {
+		t.Fatalf("defaults: %+v", r)
+	}
+	updateConfig(func(c *Config) {
+		c.RetrWExplicit, c.RetrCapStandard, c.RetrRelativeCut = 5, 9, 2
+		c.RetrBias = map[string]float64{"BringFriend": -3}
+	})
+	r = retrSettings()
+	if r.explicit != 5 || r.caps[profStandard] != 9 || r.relCut != 0.4 || r.bias["BringFriend"] != -3 {
+		t.Fatalf("settings: %+v (an out-of-range cut goes back to 0.4)", r)
+	}
+}

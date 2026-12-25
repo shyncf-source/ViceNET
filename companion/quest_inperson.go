@@ -49,7 +49,8 @@ func inPersonOffer(key string) (Quest, bool) {
 // canAskInPerson: the speaker may ask the player for help now.
 func canAskInPerson(p Ped, n NPC, s *Snapshot) bool {
 	c := C()
-	if !c.QuestsEnabled || !c.QuestIntel || !c.QuestInPerson || n.Key == "" || n.Following || n.Guard || p.Follower || p.Guard {
+	comp := n.Following || n.Guard || p.Follower || p.Guard
+	if !c.QuestsEnabled || !c.QuestIntel || !c.QuestInPerson || n.Key == "" || (comp && !companionCasualOK(n)) {
 		return false
 	}
 	if p.Dead || p.Combat || s == nil || s.Player.Combat || s.Player.Wanted > 0 || s.distToPlayer(p) > 8 {
@@ -71,12 +72,36 @@ func canAskInPerson(p Ped, n NPC, s *Snapshot) bool {
 	if recent || waiting > 0 {
 		return false
 	}
+	if comp {
+		return true // (2.2.39) a companion's small thing (companionCasualOK checked it)
+	}
 	for _, g := range intelGivers() { // a contact who's no enemy and has no job of theirs out with the player
 		if g.Key == n.Key {
 			return true
 		}
 	}
 	return false
+}
+
+// companionCasualOK (2.2.39): a companion may ask for a small thing: the setting is on and they have no job of
+// theirs out with the player.
+func companionCasualOK(n NPC) bool {
+	if !C().CompanionCasualQuests || n.Key == "" || n.Deceased || n.VNID == "" {
+		return false
+	}
+	for _, q := range allQuests() {
+		if q.GiverKey == n.Key && (q.Status == QPending || q.Status == QInProgress || q.Status == QAccepted) {
+			return false
+		}
+	}
+	return true
+}
+
+func questIsCasual(id string) bool {
+	questMu.Lock()
+	defer questMu.Unlock()
+	q, ok := questByID[id]
+	return ok && q.Casual
 }
 
 // askInPerson: IntelEngine writes their job; they say it to the player; it waits on the answer.
@@ -93,7 +118,8 @@ func askInPerson(n NPC) {
 		delete(ipBusy, n.Key)
 		ipMu.Unlock()
 	}()
-	id, err := intelQuestShaped(n.Key, &intelShape{InPerson: true})
+	comp := n.Following || n.Guard || isCompanionNPC(n)
+	id, err := intelQuestShaped(n.Key, &intelShape{InPerson: true, Casual: comp})
 	if err != nil {
 		docWrite("quests", n.Name+": asked for help in person, but no job could be written ("+err.Error()+")")
 		return
@@ -193,7 +219,7 @@ func init() {
 	actionDefs = append(actionDefs,
 		&ActionDef{Name: "RequestAssistance", Category: "Quests", DefaultOn: true,
 			Description: "You ask {{ player.name }} for help with something of yours, face to face (a problem, a favor, a job you can't do alone). Only when it fits what you're talking about and who you are to him; the details of what you need follow in your next line.",
-			Effect:      "a job of yours is written up and you ask him for it; it waits on his answer", When: "you know him (not a stranger or an enemy), you're not with him as a companion, and you haven't asked lately",
+			Effect:      "a job of yours is written up and you ask him for it; it waits on his answer", When: "you know him (not a stranger or an enemy) and you haven't asked lately; with him as his companion, only something small you'd do together today",
 			eligible: func(p Ped, n NPC, s *Snapshot) bool { return canAskInPerson(p, n, s) },
 			run: func(s *Snapshot, n NPC, prm map[string]string) string {
 				go askInPerson(n)

@@ -91,8 +91,8 @@ func shoutHeard(speaker, target, line string) {
 	}
 	name := npcName(speaker)
 	cands := reactorsAround(s, sp, C().ShoutRadius, target)
-	for _, p := range cands {
-		addMemory(p.ID, fmt.Sprintf("heard %s shout: \"%s\"", name, truncate(line, 100)))
+	for _, p := range cands { // (2.2.39) a name only if they know it
+		addMemory(p.ID, fmt.Sprintf("heard %s shout: \"%s\"", factName(speaker, p.ID), truncate(line, 100)))
 	}
 	emitEvent("npc_shout", map[string]any{"line": line, "speaker": name}, speaker, target,
 		EmitOpts{Text: name + " shouted: \"" + truncate(line, 120) + "\"", ShortLived: true, Importance: 2})
@@ -136,7 +136,7 @@ func selfTalkHeard(speaker, line string) {
 	name := npcName(speaker)
 	cands := reactorsAround(s, sp, 6)
 	for _, p := range cands {
-		addMemory(p.ID, fmt.Sprintf("heard %s muttering to themselves: \"%s\"", name, truncate(line, 100)))
+		addMemory(p.ID, fmt.Sprintf("heard %s muttering to themselves: \"%s\"", factName(speaker, p.ID), truncate(line, 100)))
 	}
 	if len(cands) == 0 {
 		return

@@ -568,6 +568,7 @@ Answer with the query only.`,
 
 ## Task
 You are the person under "Who you are" below. Below is a stretch of things you saw, heard, said and did. Write the memory you keep of it: 3-6 sentences, first person, past tense, in plain standard English (no slang, fillers, pet names or accent), the way a person remembers (who, what, how it felt, what it means to you). Lines in parentheses are what you were privately thinking at the time: weave them in (what you suspected, wanted, held back), don't list them. Your traits (in who you are) are the lens: what you noticed, how you judged it and how it made you feel follow from them. Leave out unimportant details.
+The lines are the facts, and you keep them exactly: who said or did something, and to whom, never swaps (if Jason told a man to back up, it was Jason who said it, to him); "[you overheard]" or "[you saw]" means you were only a witness, not part of it; someone being told or asked to do something doesn't mean they did it (only say they did if a line shows it); who owns what and which way money or things went stay as written. Your feelings and opinions are yours to add, as yours ("he sounded annoyed to me"), but don't state a face, a gesture or a reaction as something you saw unless a line shows it.
 
 # Response Format
 Answer with JSON only:

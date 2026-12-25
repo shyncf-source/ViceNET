@@ -113,6 +113,7 @@ type QuestHistoryEntry struct {
 // Quest: one quest (definition and its state, in one record).
 type Quest struct {
 	ID           string                    `json:"id"`
+	Casual       bool                      `json:"casual,omitempty"` // (2.2.39) a companion's small thing, asked in person
 	TemplateID   string                    `json:"templateId,omitempty"`
 	Title        string                    `json:"title"`
 	Category     string                    `json:"category,omitempty"`

@@ -367,6 +367,30 @@ func sendCmd(fields ...string) {
 		case "SAMPLE", "FACE":
 			id = fields[1]
 		}
+		// (2.2.39) the one hostility check: no attack on the player is ever sent for someone protected (a
+		// companion, or a friendly contact), whatever part of ViceNet or which mod asked
+		if fields[0] == "ACT" && len(fields) >= 3 {
+			tg := ""
+			if len(fields) >= 4 {
+				tg = fields[3]
+			}
+			if !hostileGate(fields[1], fields[2], tg) {
+				return
+			}
+		}
+		// (2.2.39) emergencies first: someone ViceNet set on someone keeps their fight, and someone fleeing or
+		// cowering from a real threat keeps the game's fear task: no conversation package, turn, walk or spot
+		// activity replaces it (companions are left to their own script, unchanged)
+		if (fields[0] == "ACT" || fields[0] == "PKG") && len(fields) >= 3 {
+			actor, verb := fields[2], fields[1]
+			if fields[0] == "PKG" {
+				actor, verb = fields[1], "pkg:"+fields[2]
+			}
+			if why := emergencyBlocks(actor, verb); why != "" {
+				noteCombat(actor, "kept", verb+" not given: "+why)
+				return
+			}
+		}
 		// While paused or alt-tabbed, nothing that moves or spawns people goes to the game.
 		switch fields[0] {
 		case "ACT", "SAMPLE", "SPAWN":
@@ -702,7 +726,7 @@ func handleGameLine(line []byte) {
 				go weaponHanded(w.From, uint32(w.Hash), w.OK, w.Parts)
 			}
 		}
-	case "spawned", "spawnedveh", "node", "pedsafe", "wpget", "exists", "mhash", "waypoint", "takecar", "paired", "outfit", "vlook", "haswpn", "interior", "pay", "clothls", "clothset": // (2.0.85) outfit, vlook, haswpn, interior: their replies were dropped
+	case "spawned", "spawnedveh", "node", "pedsafe", "wpget", "exists", "mhash", "waypoint", "takecar", "paired", "outfit", "vlook", "haswpn", "interior", "pay", "clothls", "clothset", "metause": // (2.0.85) outfit, vlook, haswpn, interior: their replies were dropped
 		var v struct {
 			Req string `json:"req"`
 		}
@@ -759,6 +783,11 @@ func handleGameLine(line []byte) {
 		onCompNav(line)
 	case "loco": // (2.2.26) the locomotion controller in ViceNet.asi
 		onLoco(line)
+	case "prot": // (2.2.39) a fight with the player taken off a protected person
+		var m struct{ ID, What string }
+		if json.Unmarshal(line, &m) == nil {
+			onProtEvent(m.ID, m.What)
+		}
 	case "compstuck": // (2.1.74) a companion stuck on the way to you (ViceNet.asi's follow)
 		var m struct {
 			ID, How string
