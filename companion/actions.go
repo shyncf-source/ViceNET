@@ -23,9 +23,10 @@ type ActionDef struct {
 	DefaultOn    bool                                                   `json:"default_on"`
 	Experimental bool                                                   `json:"experimental"` // natives not confirmed in GTA VI yet
 	When         string                                                 `json:"when"`
-	File         ActionFile                                             `json:"file"`      // the YAML definition (v1.2 registry)
-	Source       string                                                 `json:"source"`    // file | api:<mod>
-	FileName     string                                                 `json:"file_name"` // actions\<file>.yaml
+	Aliases      string                                                 `json:"aliases,omitempty"` // (2.2.38) other words people use for it (retrieval only)
+	File         ActionFile                                             `json:"file"`              // the YAML definition (v1.2 registry)
+	Source       string                                                 `json:"source"`            // file | api:<mod>
+	FileName     string                                                 `json:"file_name"`         // actions\<file>.yaml
 	eligible     func(p Ped, n NPC, s *Snapshot) bool                   // v1.1 rule, kept to test the YAML rules against
 	run          func(s *Snapshot, n NPC, prm map[string]string) string // returns a notification ("" = none)
 }
@@ -579,13 +580,16 @@ var actionDefs = []*ActionDef{
 			return giveNickname(n, prm["who"], prm["nickname"], prm["reason"])
 		}},
 	{Name: "ChangeDestination", Category: "Rides", DefaultOn: true, Params: `{"place": "where to go instead: a business, landmark, street or district"}`,
-		Description: "Riding with the player while THEY drive: put the place on their map/GPS (\"put it in the GPS\", \"put the destination in\", \"where is it?\", \"give me directions\", or they agreed to take you there). They keep driving; you just set where to.",
-		Effect:      "the player's map waypoint is set to that place", When: "riding in the player's car while they drive, after they asked or agreed",
-		eligible: func(p Ped, n NPC, s *Snapshot) bool { return p.Inpv && s.Player.Veh },
+		Description: "Put a place on the player's map/GPS as their waypoint (riding with them, or with them on foot) (\"put it in the GPS\", \"put the destination in\", \"where is it?\", \"give me directions\", or they agreed to take you there). They keep driving; you just set where to.",
+		Effect:      "the player's map waypoint is set to that place", When: "with the player (in their car or on foot), after they asked or agreed", Aliases: "gps waypoint directions navigation map marker destination route mark location take me there show me where",
+		// (2.2.38) the waypoint is yours: they can set it riding with you, as your companion, or standing with you
+		eligible: func(p Ped, n NPC, s *Snapshot) bool {
+			return (p.Inpv || n.Following || n.Guard || s.distToPlayer(p) < 12) && !p.Combat
+		},
 		run: func(s *Snapshot, n NPC, prm map[string]string) string {
 			// (2.0.65) each way it can fail says so in the activity feed (it failed without a word)
 			if !playerAskedRecently(n.ID, 3*time.Minute) {
-				publish("action", n.Name, "ChangeDestination: skipped (you didn't ask or agree in the last 3 minutes)", nil)
+				prm["_failed"] = "you didn't ask or agree in the last 3 minutes"
 				return "" // the player has to ask or agree first
 			}
 			// (2.2.10) a job they're part of with a place to go: that goes in the GPS (Vanessa, being driven to her
@@ -599,11 +603,11 @@ var actionDefs = []*ActionDef{
 			}
 			pl, ok := resolvePlace(strings.TrimSpace(prm["place"]), n.ID)
 			if !ok {
-				publish("action", n.Name, "ChangeDestination: no place called \""+prm["place"]+"\" on the map", nil)
+				prm["_failed"] = "no place called \"" + prm["place"] + "\" on the map"
 				return ""
 			}
 			if err := setWaypoint(pl.X, pl.Y, pl.Z); err != nil {
-				publish("action", n.Name, "ChangeDestination: the game didn't take the waypoint ("+err.Error()+")", nil)
+				prm["_failed"] = "the game didn't take the waypoint (" + err.Error() + ")"
 				return ""
 			}
 			noteDestName(pl.X, pl.Y, pl.Name) // (2.0.12) everyone in the car knows it by that name
@@ -1168,7 +1172,8 @@ func runAction(s *Snapshot, n NPC, name string, params map[string]string) {
 	t0 := time.Now()
 	msg := a.run(s, n, params)
 	delete(params, "_forced")
-	if why := params["_failed"]; why != "" { // it didn't happen: not noted as done, and it may be tried again
+	noteActionOutcome(n.ID, a.Name, params["_failed"]) // (2.2.38) the request it answered: done, or still owed
+	if why := params["_failed"]; why != "" {           // it didn't happen: not noted as done, and it may be tried again
 		phoneActMu.Lock()
 		delete(phoneActLast, "act|"+sig)
 		phoneActMu.Unlock()

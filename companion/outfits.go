@@ -1081,9 +1081,41 @@ func rememberOriginal(pedID string, pcs []clothPiece) {
 	})
 }
 
+// (2.2.38) Clothing slots: where a piece sits on the body. The slot names follow the game's own layers (shirt,
+// undershirt, overshirt, sweater, jacket, legs, full body, feet, socks, head, helmet: the layer list documented by
+// the open clothing tools for this game; their slot hashes are NOT used here, as they couldn't be checked against
+// this build). A piece replaces what's in its own slot, and a full-body piece what it covers.
+var clothSlotOf = map[string]string{
+	"T-shirts & shirts": "shirt", "Undershirts & tanks": "undershirt", "Overshirts (open)": "overshirt",
+	"Sweatshirts": "sweater", "Hoodies": "sweater", "Jackets": "jacket", "Vests": "vest",
+	"Pants & jeans": "legs", "Shorts": "legs", "Skirts": "legs",
+	"Dresses": "fullbody", "Jumpsuits": "fullbody", "Swimwear": "fullbody", "Towels": "fullbody",
+	"Shoes": "feet", "Socks": "socks", "Hats & caps": "head", "Helmets": "head",
+}
+
+// slotCovers: the other slots a piece in this slot takes over.
+var slotCovers = map[string][]string{
+	"fullbody":   {"legs", "shirt", "undershirt"},
+	"legs":       {"fullbody"},
+	"shirt":      {"fullbody"},
+	"undershirt": {"fullbody"},
+}
+
 // conflicts: the categories a new piece of category c replaces.
 func conflicts(c string) map[string]bool {
 	out := map[string]bool{c: true}
+	if sl := clothSlotOf[c]; sl != "" { // (2.2.38) the same slot (a hoodie replaces a sweatshirt, a helmet a cap)
+		for cat, s := range clothSlotOf {
+			if s == sl {
+				out[cat] = true
+			}
+			for _, cov := range slotCovers[sl] {
+				if s == cov {
+					out[cat] = true
+				}
+			}
+		}
+	}
 	inG := func(g string) bool {
 		for _, x := range clothGroups[g] {
 			if x == c {
@@ -1122,7 +1154,10 @@ func wearDescribed(who string, descs []string) (string, error) {
 }
 
 // wearDescribedR (2.2.36): wearDescribed through the outfit transaction, with the full verified result.
-func wearDescribedR(who string, descs []string) outfitResult {
+func wearDescribedR(who string, descs []string) outfitResult { return wearDescribedRX(who, descs, nil) }
+
+// wearDescribedRX (2.2.38): also taking off the pieces in alsoOff (a dashboard "change"), in the same transaction.
+func wearDescribedRX(who string, descs []string, alsoOff []string) outfitResult {
 	req := strings.Join(descs, ", ")
 	pid := clothPedID(who)
 	items, err := listWorn(pid)
@@ -1180,6 +1215,11 @@ func wearDescribedR(who string, descs []string) outfitResult {
 	}
 	if len(add) == 0 {
 		return outfitResult{Status: "rejected", Requested: req, IdentityPreserved: true, Note: "no piece like that in the game's clothes for them"}
+	}
+	for _, o := range alsoOff {
+		if len(o) >= 8 && indexOf(rm, o) < 0 {
+			rm = append(rm, o)
+		}
 	}
 	r := outfitTx(who, pid, req, "", add, rm, nameOf, true)
 	for _, nm := range names {
@@ -1396,6 +1436,7 @@ func runOutfits() {
 		}
 		if c.OutfitKeep && n%4 == 0 {
 			outfitKeepTick(s)
+			personalOutfitTick(s) // (2.2.38)
 		}
 	}
 }
@@ -1866,16 +1907,25 @@ func webOutfits(mux *http.ServeMux) {
 			Items []string `json:"items"`
 			What  string   `json:"what"`
 			From  string   `json:"from"`
+			// (2.2.38) permanent (default): kept and put back after a respawn or restart; temporary: only now;
+			// uniform: becomes their role's uniform
+			Persist string `json:"persist"`
 		}
 		if readJSON(r, &in) != nil {
 			fail(w, 400, "bad request")
 			return
 		}
+		prevKept := append([]string(nil), npcSnapshot(clothPedID(id)).KeptClothes...)
 		var err error
 		var got string
+		var outRes *outfitResult // (2.2.38) the full verified result goes back to the dashboard
 		switch in.Op {
 		case "wear":
-			got, err = wearDescribed(id, in.Items)
+			res := wearDescribedR(id, in.Items)
+			outRes = &res
+			if err = outfitErr(res); err == nil {
+				got = strings.Join(res.Applied, ", ")
+			}
 		case "off":
 			if len(in.Items) > 0 {
 				pid := clothPedID(id)
@@ -1892,20 +1942,19 @@ func webOutfits(mux *http.ServeMux) {
 				got += " (not found: " + strings.Join(missing, ", ") + ")"
 			}
 		case "change": // (2.1.76) one piece swapped for the one described
-			pid := clothPedID(id)
-			if len(in.Items) > 0 {
-				if err = clothSet(pid, nil, in.Items); err == nil {
-					time.Sleep(700 * time.Millisecond)
-				}
-			}
+			// (2.2.38) one transaction: the old piece comes off and the new one goes on together, verified;
+			// if the new one is refused the old one is put back (before: the old piece was taken off first, on
+			// its own, and stayed off when the new one didn't go on)
 			what := in.What
 			if q := parseClothDesc(what); q.kind == "" && len(q.cats) == 0 && len(in.Items) > 0 {
 				if it, ok := clothItemByID(in.Items[0]); ok {
 					what += " " + it.Name // "a black one": the same kind of piece in black
 				}
 			}
-			if err == nil {
-				got, err = wearDescribed(id, []string{what})
+			res := wearDescribedRX(id, []string{what}, in.Items)
+			outRes = &res
+			if err = outfitErr(res); err == nil {
+				got = strings.Join(res.Applied, ", ")
 			}
 		case "fixface": // (2.1.77) their face or hair went blank; (2.1.85) their own body put back exactly, and checked
 			err = fixFace(clothPedID(id))
@@ -1925,20 +1974,41 @@ func webOutfits(mux *http.ServeMux) {
 				err = firstErr(e, errors.New("not a known person"))
 			} else {
 				ids := pieceItems(wornPieces(items))
-				withNPC(n.Key, func(x *NPC) { x.KeptClothes, x.DressBreaks = ids, false }) // (2.2.28) you asked for it kept
+				withNPC(n.Key, func(x *NPC) { x.KeptClothes, x.PersonalClothes, x.DressBreaks = ids, ids, false }) // (2.2.28) you asked for it kept; (2.2.38) put back after a respawn too
 			}
 		case "forget":
 			if n := npcSnapshot(clothPedID(id)); n.Key != "" {
-				withNPC(n.Key, func(x *NPC) { x.KeptClothes = nil })
+				withNPC(n.Key, func(x *NPC) { x.KeptClothes, x.PersonalClothes = nil, nil }) // (2.2.38) and the dashboard outfit
 			}
 		default:
 			err = errors.New("unknown op")
 		}
 		if err != nil {
+			if outRes != nil {
+				w.WriteHeader(409)
+				writeJSON(w, map[string]any{"error": err.Error(), "result": outRes})
+				return
+			}
 			fail(w, 409, err.Error())
 			return
 		}
-		ok(w, map[string]any{"done": got})
+		persistMsg := ""
+		switch in.Op {
+		case "wear", "off", "style", "outfit", "change", "copy", "original":
+			if id != "player" && clothPedID(id) != "" {
+				mode := firstNonEmpty(in.Persist, "permanent")
+				var act []clothPiece
+				if outRes != nil {
+					act = outRes.Actual
+				}
+				persistMsg = persistDashboardOutfit(id, mode, in.Op, prevKept, act)
+			}
+		}
+		if outRes != nil {
+			ok(w, map[string]any{"done": got, "result": outRes, "persist": persistMsg})
+			return
+		}
+		ok(w, map[string]any{"done": got, "persist": persistMsg})
 	})
 }
 
@@ -1978,4 +2048,114 @@ func markDressBreaks(pedID string) {
 	}
 	withNPC(n.Key, func(x *NPC) { x.DressBreaks = true })
 	docWrite("outfits", n.Name+": putting clothes on them takes part of their face or hair off: they won't be dressed automatically any more (role or kept outfit)")
+}
+
+// OutfitRev (2.2.38): one recorded outfit change of theirs.
+type OutfitRev struct {
+	Time   time.Time `json:"time"`
+	Mode   string    `json:"mode"` // permanent, temporary, uniform
+	Source string    `json:"source"`
+	Items  []string  `json:"items"`
+	Desc   string    `json:"desc"`
+}
+
+// persistDashboardOutfit (2.2.38): after a dashboard change that really went on: permanent (the default) makes it
+// their outfit for good (kept on, put back after a respawn or restart); temporary leaves what's kept as it was;
+// uniform makes it their role's uniform (an employee). prevKept: their kept outfit before the change.
+func persistDashboardOutfit(who, mode, op string, prevKept []string, actual []clothPiece) string {
+	pid := clothPedID(who)
+	n := npcSnapshot(pid)
+	if n.Key == "" {
+		return ""
+	}
+	if actual == nil {
+		items, err := listWorn(pid)
+		if err != nil {
+			return ""
+		}
+		actual = wornPieces(items)
+	}
+	ids := pieceItems(actual)
+	rev := OutfitRev{Time: time.Now(), Mode: mode, Source: "dashboard " + op, Items: ids, Desc: piecesText(actual)}
+	msg := ""
+	good := false
+	if it, err := listWorn(pid); err == nil {
+		good = len(bodyMissing(ownBody(pid), it)) == 0
+	}
+	withNPC(n.Key, func(x *NPC) {
+		switch mode {
+		case "temporary":
+			x.KeptClothes = prevKept // nothing kept from it
+		default: // permanent, uniform
+			x.PersonalClothes, x.KeptClothes, x.DressBreaks = ids, ids, false
+		}
+		if good {
+			x.LastGoodClothes = ids
+		}
+		x.OutfitRevs = append(x.OutfitRevs, rev)
+		if len(x.OutfitRevs) > 10 {
+			x.OutfitRevs = x.OutfitRevs[len(x.OutfitRevs)-10:]
+		}
+	})
+	if mode == "uniform" {
+		if _, ok := employeeOf(n.Key); ok {
+			msg = setRoleOutfit(n.Key)
+		} else {
+			msg = "not an employee: kept as their own outfit instead"
+		}
+	}
+	personalMu.Lock()
+	personalOn[n.Key] = pid // this body already wears it
+	personalMu.Unlock()
+	return msg
+}
+
+var (
+	personalMu    sync.Mutex
+	personalOn    = map[string]string{} // key -> the body (ped id) their dashboard outfit was last put on / checked
+	personalFails = map[string]int{}
+)
+
+// personalOutfitTick (2.2.38): someone with an outfit set on the dashboard who's back in a new body (respawned,
+// or a new session) gets it put back on, once per body. Not companions (their kept outfit does it), not an
+// employee at work in a uniform, nobody whose clothes something else is handling right now.
+func personalOutfitTick(s *Snapshot) {
+	for _, p := range s.Peds {
+		if p.Dead || p.Combat || p.Veh || p.Follower || p.Guard || s.distToPlayer(p) > 60 {
+			continue
+		}
+		n := npcSnapshot(p.ID)
+		if n.Key == "" || len(n.PersonalClothes) == 0 || n.DressBreaks || statusTagOf(p.ID) != "" {
+			continue
+		}
+		personalMu.Lock()
+		done := personalOn[n.Key] == p.ID || personalFails[n.Key] >= 3
+		personalMu.Unlock()
+		if done || changedRecently(p.ID, 60*time.Second) || clothIsBusy(p.ID) || outfitBusy(p.ID) {
+			continue
+		}
+		if e, ok := employeeByKey(n.Key); ok && inWorkOutfit(e, s) {
+			continue
+		}
+		personalMu.Lock()
+		personalOn[n.Key] = p.ID
+		personalMu.Unlock()
+		go func(id, key, name string, want []string) {
+			items, err := listWorn(id)
+			if err != nil {
+				return
+			}
+			if sameSet(pieceItems(wornPieces(items)), want) {
+				return
+			}
+			if err := setPieces(id, want); err != nil {
+				personalMu.Lock()
+				personalFails[key]++
+				personalMu.Unlock()
+				docWrite("outfits", name+": their outfit from the dashboard couldn't go back on: "+err.Error())
+				return
+			}
+			docWrite("outfits", name+": back in the outfit set for them on the dashboard")
+		}(p.ID, n.Key, n.Name, append([]string(nil), n.PersonalClothes...))
+	}
 }

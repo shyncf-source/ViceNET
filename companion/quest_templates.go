@@ -202,6 +202,7 @@ type intelShape struct {
 	Seed      string
 	Hint      string
 	Encounter bool // (2.2.36) the giver comes to the player: started on arrival, no text offer
+	InPerson  bool // (2.2.38) asked face to face: offered without a text, answered in conversation
 }
 
 func (sh *intelShape) promptText() string {

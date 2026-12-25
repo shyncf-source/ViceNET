@@ -171,7 +171,7 @@ func recordCall(c *AICall) {
 			r := v.(*ctxReport)
 			r.ActualTokens, r.CachedTokens, r.TotalMS = c.PromptTok, c.CachedTok, c.LatencyMS
 			c.Context = &ctxCallInfo{Profile: string(r.Profile), Budget: r.Budget, Estimated: r.Estimated, Sections: r.Sections,
-				Eligible: r.Eligible, Selected: len(r.Selected), Excluded: r.Excluded, Memories: r.Memories, Events: r.Events, CompileMS: r.CompileMS, Evicted: r.Evicted}
+				Eligible: r.Eligible, Selected: len(r.Selected), Excluded: r.Excluded, Memories: r.Memories, Events: r.Events, CompileMS: r.CompileMS, Evicted: r.Evicted, Retrieval: r.Retrieval}
 		}
 	}
 	calls = append(calls, c)
@@ -252,7 +252,79 @@ func chatMin(role string, msgs []Msg, who string, minTokens int) (string, error)
 		mt = minTokens
 	}
 	m := modelFor(role, r, who) // (2.0.71) one model per character: their prompt stays cached
-	return chatWith(role, r.Provider, m, mt, r.TimeoutS, msgs, who)
+	if r.Retries <= 0 && !r.JSONOutput {
+		return chatWith(role, r.Provider, m, mt, r.TimeoutS, msgs, who)
+	}
+	// (2.2.38) a role with retries / structured output (IntelEngine): a failed call is tried again (not a
+	// rejected key or a dead speaker), and a reply that should be JSON but isn't is asked for once more, saying
+	// so; each failure is kept (with the provider and model) for the dashboard
+	wantJSON := r.JSONOutput && msgsAskJSON(msgs)
+	var out string
+	var err error
+	for try := 0; try <= max(r.Retries, 0); try++ {
+		out, err = chatWith(role, r.Provider, m, mt, r.TimeoutS, msgs, who)
+		if err != nil {
+			noteRoleFailure(role, r.Provider, m.Name, who, err.Error())
+			if strings.Contains(err.Error(), "API key") || strings.Contains(err.Error(), "no AI call") || strings.Contains(err.Error(), "AI is off") {
+				return "", err
+			}
+			continue
+		}
+		if wantJSON && !json.Valid([]byte(looseJSON(out))) {
+			noteRoleFailure(role, r.Provider, m.Name, who, "the reply wasn't valid JSON: "+truncate(out, 160))
+			if try < max(r.Retries, 0) {
+				msgs = append(append([]Msg(nil), msgs...), Msg{Role: "assistant", Content: out}, Msg{Role: "user", Content: "That wasn't valid JSON. Answer again with only the JSON object, nothing before or after it."})
+				continue
+			}
+		}
+		return out, nil
+	}
+	return out, err
+}
+
+// msgsAskJSON: the prompt asks for a JSON answer (structured output is only requested for those).
+func msgsAskJSON(msgs []Msg) bool {
+	for _, m := range msgs {
+		if strings.Contains(fmt.Sprint(m.Content), "JSON") {
+			return true
+		}
+	}
+	return false
+}
+
+// roleFailure (2.2.38): a failed call of a role with retries / structured output, for the dashboard.
+type roleFailure struct {
+	Time     time.Time `json:"time"`
+	Role     string    `json:"role"`
+	Provider string    `json:"provider"`
+	Model    string    `json:"model"`
+	Who      string    `json:"who"`
+	Why      string    `json:"why"`
+}
+
+var (
+	roleFailMu sync.Mutex
+	roleFails  []roleFailure
+	// noJSONMode: provider|model pairs that rejected the structured-output parameter (asked without it after)
+	noJSONMode = map[string]bool{}
+)
+
+func noteRoleFailure(role, provider, model, who, why string) {
+	roleFailMu.Lock()
+	defer roleFailMu.Unlock()
+	roleFails = append(roleFails, roleFailure{time.Now(), role, provider, model, who, truncate(why, 300)})
+	if len(roleFails) > 50 {
+		roleFails = roleFails[len(roleFails)-50:]
+	}
+	if strings.Contains(why, "response_format") || strings.Contains(why, "json_object") {
+		noJSONMode[provider+"|"+model] = true
+	}
+}
+
+func roleFailures() []roleFailure {
+	roleFailMu.Lock()
+	defer roleFailMu.Unlock()
+	return append([]roleFailure(nil), roleFails...)
 }
 
 func chatWith(role, provider string, m ModelParam, maxTokens, timeoutS int, msgs []Msg, who string) (string, error) {
@@ -330,6 +402,24 @@ func chatWithS(role, provider string, m ModelParam, maxTokens, timeoutS int, msg
 		body["stream"] = true
 		if strings.HasPrefix(p.ID, "openrouter") || isOpenAI {
 			body["stream_options"] = map[string]any{"include_usage": true}
+		}
+	}
+	// (2.2.38) per-role options (IntelEngine): reasoning effort, and JSON output where the provider takes it
+	if rc, ok := C().Roles[role]; ok {
+		if rc.ReasoningEffort != "" {
+			if strings.HasPrefix(p.ID, "openrouter") {
+				body["reasoning"] = map[string]any{"effort": rc.ReasoningEffort}
+			} else if isOpenAI && reasoning {
+				body["reasoning_effort"] = rc.ReasoningEffort
+			}
+		}
+		if rc.JSONOutput && onDelta == nil && (strings.HasPrefix(p.ID, "openrouter") || isOpenAI) && msgsAskJSON(msgs) {
+			roleFailMu.Lock()
+			off := noJSONMode[provider+"|"+m.Name]
+			roleFailMu.Unlock()
+			if !off {
+				body["response_format"] = map[string]any{"type": "json_object"}
+			}
 		}
 	}
 	if p.ID == "deepseek" || strings.Contains(strings.ToLower(p.BaseURL), "api.deepseek.com") {

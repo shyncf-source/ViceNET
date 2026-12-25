@@ -133,19 +133,24 @@ func readWornSettled(pid string, expectAdd int) ([]string, error) {
 
 // bodyGone: kits of their own body not on them (rm: kits taken off on purpose, not counted). With a head piece on,
 // nothing counts as gone (a hat can hide the hair) unless it's the face itself the reading lacks entirely.
+//
+// (2.2.38) A head piece only excuses what it can hide: before, any hat made every missing kit "fine", so a cap that
+// took the face with it was never noticed. Now, with a head piece on, the reading still counts as broken when more
+// is gone than a hat hides (one or two hair kits), or when hardly anything of their own body is left.
 func bodyGone(pid string, items []string, rm []string) []string {
-	if headCovered(items) {
-		return nil
-	}
 	gone := map[string]bool{}
 	for _, r := range rm {
 		gone[kitOf(r)] = true
 	}
+	own := ownBody(pid)
 	var out []string
-	for _, m := range bodyMissing(ownBody(pid), items) {
+	for _, m := range bodyMissing(own, items) {
 		if !gone[kitOf(m)] {
 			out = append(out, m)
 		}
+	}
+	if headCovered(items) && len(out) > 0 && len(out) <= 2 && len(own)-len(out) >= 3 {
+		return nil // what a hat hides (hair): not a broken face
 	}
 	return out
 }
@@ -259,6 +264,35 @@ func outfitTx(who, pid, requested, mode string, add, rm []string, names map[stri
 		if !on[kitOf(r)] {
 			res.Removed = append(res.Removed, clothingName(kitOf(r)))
 		}
+	}
+	// (2.2.38) a replacement that didn't go on: what it was replacing goes back on (never left without a shirt
+	// because the new one was refused)
+	if len(add) > 0 && len(res.Applied) == 0 && len(res.Removed) > 0 {
+		var back []string
+		for _, r := range rm {
+			if !on[kitOf(r)] {
+				back = append(back, r)
+			}
+		}
+		if _, e := clothSetModeX(pid, "", back, nil, false); e == nil {
+			time.Sleep(900 * time.Millisecond)
+			if it2, e2 := readWornSettled(pid, len(back)); e2 == nil {
+				items = it2
+				on = kitsIn(items)
+			}
+		}
+		var still []string
+		for _, b := range back {
+			if !on[kitOf(b)] {
+				still = append(still, clothingName(kitOf(b)))
+			}
+		}
+		res.Removed = still
+		res.Note = strings.TrimSpace(res.Note + " The new piece didn't go on, so what it was replacing was put back on.")
+		if len(still) > 0 {
+			res.Note += " Couldn't put back: " + strings.Join(still, ", ") + "."
+		}
+		outfitTxNote(fmt.Sprintf("%s: %q refused: previous clothes put back (%d of %d)", npcName(pid), requested, len(back)-len(still), len(back)))
 	}
 	res.Missing = bodyGone(pid, items, rm)
 	res.IdentityPreserved = len(res.Missing) == 0

@@ -750,15 +750,18 @@ func generatePlayerLine(situation string) (string, error) {
 func writeDiary(id, situation string) (string, error) {
 	n := npcSnapshot(id)
 	out, err := chatL(diaryRole(), []Msg{{Role: "system", Content: renderPrompt("diary_entry", map[string]any{
-		"name": n.Name, "persona": describePersona(n), "situation": situation, "world": worldContext(currentWorld()),
-		"memories": jValue(recallMemories(id, situation, 5))})}}, n.Name)
+		// (2.2.38) only what the entry needs: the relevant part of who they are, a one-line where/when, and a few
+		// older memories related to what's new (not the full persona, world report and history)
+		"name": n.Name, "persona": truncate(bioTextFor(n, situation), 1200), "situation": situation, "world": compactWhere(),
+		"memories": jValue(recallMemories(id, situation, 3))})}}, n.Name)
 	if err != nil {
 		return "", err
 	}
-	out = plainThought(strings.TrimSpace(stripThinking(out))) // (1.26) standard English, whatever slipped in
-	storeMemory(id, out, MemoryOpts{Importance: 0.7, Emotion: "reflective", Tags: []string{"diary"}})
+	entry, mood, opinion, goal := splitDiaryReply(stripThinking(out)) // (2.2.38) one call: the entry and what changed
+	out = plainThought(strings.TrimSpace(entry))                      // (1.26) standard English, whatever slipped in
+	storeMemory(id, out, MemoryOpts{Importance: 0.7, Emotion: "reflective", Tags: []string{"diary"}, Source: "diary"})
 	addDiary(id, out)
-	go refreshPublic(id, out)
+	applyDiaryChanges(id, mood, opinion, goal)
 	emitEvent("diary_entry_created", map[string]any{"actor": n.Name, "entry_contents": out, "emotion": "reflective", "importance_score": 0.7}, id, "", EmitOpts{})
 	return out, nil
 }

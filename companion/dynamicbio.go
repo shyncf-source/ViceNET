@@ -86,7 +86,14 @@ func rewriteBioDynamic(n NPC) error {
 
 // dynamicBioOn (2.1.74): per person, set on their page (Character Bios). Someone never set follows the old
 // all-companions switch (Settings' dynamic_bios, no longer on the dashboard), so nothing changes by itself.
+// dynamicBioOn (2.2.38): always off. Automatic bio rewrites are retired: the foundational bio is written once and
+// only rewritten when you ask (NPC page → regenerate, or the API's UpdateActorDynamicBio); how a person changes over
+// time lives in their diary. The old setting and per-NPC switch are kept in saves and ignored.
 func dynamicBioOn(n NPC) bool {
+	return false
+}
+
+func dynamicBioOnLegacy(n NPC) bool {
 	if n.DynamicBio != nil {
 		return *n.DynamicBio
 	}

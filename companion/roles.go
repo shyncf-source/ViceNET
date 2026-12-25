@@ -41,6 +41,8 @@ var roleDefs = []RoleDef{
 		Role{Provider: "openrouter_decisions", Models: []ModelParam{{"typesafe/jev-1.13", 0}}, TimeoutS: 10}, true},
 	{"DiaryGeneration", "Diaries", "Writes NPCs' diary entries (like SkyrimNet): what their day was, in their own words, from what they lived through.",
 		Role{Provider: "openrouter", Models: []ModelParam{{"qwen/qwen3-235b-a22b-2507", 0.8}}, MaxTokens: 12000, TimeoutS: 120}, true},
+	{"IntelEngine", "IntelEngine (quests & business)", "Plans jobs, business visits and business events, and the structured data behind them. A precise model that answers in clean JSON; it doesn't write NPC speech.",
+		Role{Provider: "openrouter", Models: []ModelParam{{"openai/gpt-oss-120b", 0.3}}, MaxTokens: 4096, TimeoutS: 60, ReasoningEffort: "low", JSONOutput: true, Retries: 1}, true},
 	{"UniversalTranslator", "Universal translator", "The speech-style translator: every line is re-said in the speaker's own speech style (accent, slang, languages). A precise, fast model keeps latency low; Gemini handles many languages well and is cheap.",
 		Role{Provider: "openrouter", Models: []ModelParam{{"google/gemini-3-flash-preview", 0.7}}, MaxTokens: 512}, true},
 }

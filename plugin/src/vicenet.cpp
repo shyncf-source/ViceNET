@@ -28,7 +28,7 @@ extern "C" void* memset(void* d, int c, size_t n) {
     return r;
 }
 
-#define VN_VERSION "2.2.37"
+#define VN_VERSION "2.2.38"
 
 namespace {
 
@@ -4937,8 +4937,12 @@ void locoTick(uint64_t now) {
         }
         // the one they walk to moved on: asked again toward where they are now (at most every 2.5 s)
         if (l.type == L_ENTITY && dist3(goal, l.at) > 3.f && now - l.issued > 2500) { l.at = goal; locoIssue(l, nullptr); continue; }
+        // (2.2.38) someone who isn't a companion (companions keep exactly the behaviour above and below): a long walk
+        // that's still making progress never times out at 90 s (a 200 m walk takes longer), and the route is asked
+        // for again at most every 8 s
+        bool indep = !findComp(l.p);
         // progress: actually moving (1 m since the last mark), not just getting closer in a straight line
-        if (dist3(cur, l.lastPos) > 1.f) { l.lastPos = cur; l.progAt = now; if (l.stage) l.stage = 0; }
+        if (dist3(cur, l.lastPos) > 1.f) { l.lastPos = cur; l.progAt = now; if (l.stage) l.stage = 0; if (indep) l.until = now + 90000; }
         uint64_t stall = now - l.progAt;
         if (stall > 20000) { locoEvent(l, "failed", "no progress for 20 s", d); l = Loco{}; continue; }
         if (stall > 12000 && l.stage < 3) {  // another way in: a spot beside the goal
@@ -4952,7 +4956,7 @@ void locoTick(uint64_t now) {
             locoEvent(l, "recovery", "a spot beside it", d);
             continue;
         }
-        if (stall > 6000 && l.stage < 2) { l.stage = 2; locoIssue(l, nullptr); locoEvent(l, "recovery", "the route asked for again", d); continue; }
+        if (stall > 6000 && l.stage < 2 && (!indep || now - l.issued > 8000)) { l.stage = 2; locoIssue(l, nullptr); locoEvent(l, "recovery", "the route asked for again", d); continue; }
         if (stall > 3000 && l.stage < 1) l.stage = 1;  // waiting: the game may be planning or stepping round someone
     }
 }

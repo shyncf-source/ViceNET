@@ -54,8 +54,106 @@ type bizEvent struct {
 	IfYes, IfNo, IfNoDo string
 	Amount              int
 	Payer               string
-	Result              *atomic.Int32 // 0 open, 1 the player agreed, 2 the player refused
-	QuestID             string        // (2.2.36) the quest that runs this visit (quest_bizvisit.go)
+	Result              *atomic.Int32  // 0 open, 1 the player agreed, 2 the player refused
+	QuestID             string         // (2.2.36) the quest that runs this visit (quest_bizvisit.go)
+	cas                 *bizCasualties // (2.2.38) who of them went down, and the leader taking over
+}
+
+// bizCasualties (2.2.38): the group knows when one of them goes down: who, when, and who leads now.
+type bizCasualties struct {
+	mu     sync.Mutex
+	down   map[string]time.Time
+	leader string // the one talking for them now (the first one down: the next alive takes over)
+}
+
+func (ev *bizEvent) casualties() *bizCasualties {
+	if ev.cas == nil {
+		ev.cas = &bizCasualties{down: map[string]time.Time{}}
+	}
+	return ev.cas
+}
+
+// leaderNow: who talks for them now (the original leader unless they went down).
+func (ev *bizEvent) leaderNow() string {
+	if ev.cas == nil {
+		return ev.Leader
+	}
+	ev.cas.mu.Lock()
+	defer ev.cas.mu.Unlock()
+	return firstNonEmpty(ev.cas.leader, ev.Leader)
+}
+
+// downList: names of the ones down.
+func (ev *bizEvent) downList() []string {
+	if ev.cas == nil {
+		return nil
+	}
+	ev.cas.mu.Lock()
+	defer ev.cas.mu.Unlock()
+	var out []string
+	for _, id := range ev.IDs {
+		if _, d := ev.cas.down[id]; d {
+			out = append(out, npcName(id))
+		}
+	}
+	return out
+}
+
+// bizCasualtyCheck (2.2.38): someone of the group newly down: everyone there remembers it; the leader down → the
+// next one standing speaks for them; with them not fighting and half or more of them down, the visit is
+// interrupted (the rest leave). Returns an outcome when it ends the visit.
+func bizCasualtyCheck(ev *bizEvent, s *Snapshot) string {
+	c := ev.casualties()
+	var fresh []string
+	alive := []string{}
+	for _, id := range ev.IDs {
+		q, ok := s.ped(id)
+		if !ok {
+			continue
+		}
+		c.mu.Lock()
+		_, known := c.down[id]
+		if (q.Dead || q.Down) && !known {
+			c.down[id] = time.Now()
+			fresh = append(fresh, id)
+		}
+		c.mu.Unlock()
+		if !q.Dead && !q.Down {
+			alive = append(alive, id)
+		}
+	}
+	if len(fresh) == 0 {
+		return ""
+	}
+	var names []string
+	for _, id := range fresh {
+		names = append(names, npcName(id))
+	}
+	what := strings.Join(names, " and ") + " went down"
+	for _, id := range alive {
+		addMemory(id, fmt.Sprintf("At %s, %s (one of us, %s) right in front of me.", ev.Place, what, ev.Group))
+	}
+	for _, e := range func() []Employee { a, _ := staffAt(ev.Place); return a }() {
+		addMemory(e.Key, fmt.Sprintf("At work at %s: %s (with %s, who'd come by).", ev.Place, what, ev.Group))
+	}
+	c.mu.Lock()
+	cur := firstNonEmpty(c.leader, ev.Leader)
+	_, leadDown := c.down[cur]
+	if leadDown && len(alive) > 0 {
+		c.leader = alive[0]
+	}
+	nl := c.leader
+	c.mu.Unlock()
+	if leadDown && len(alive) > 0 {
+		retagIntent(cur, func(ci *convIntent) { ci.Live = nl })
+		addMemory(nl, fmt.Sprintf("%s went down at %s: I'm the one speaking for us now.", npcName(cur), ev.Place))
+		docWrite("intel", fmt.Sprintf("business visit at %s: %s (the leader) went down; %s speaks for them now", ev.Place, npcName(cur), npcName(nl)))
+	}
+	docWrite("intel", fmt.Sprintf("business visit at %s: %s", ev.Place, what))
+	if !ev.Hostile && len(alive) > 0 && len(alive)*2 <= len(ev.IDs) && (ev.Result == nil || ev.Result.Load() == 0) {
+		return fmt.Sprintf("%s: %s, and the rest of them left without finishing what they came for.", capFirst(ev.Group), what)
+	}
+	return ""
 }
 
 // bizNear (2.2.6): you're close enough that the leader is about to talk to you (or already is).
@@ -558,7 +656,7 @@ func missedBiz(p *bizPlan, day, stage string) {
 	prompt := fmt.Sprintf(`At %s, %s's place of business in Vice City (GTA VI), staffed by %s: %s turned up (%s). %s never showed up, so %s dealt with it. Say how it ended, believable for who they were and the people there, in one or two plain sentences, and what it cost in money: 0 if nothing was lost, at most $%d. Answer only JSON: {"outcome":"...","loss":0}`,
 		p.Place, playerName(), strings.Join(names, ", "), p.Pick.Group, p.Pick.Purpose, playerName(), who, capAmt)
 	outcome, loss := "", 0
-	if out, err := chat("default", withLang([]Msg{{Role: "user", Content: prompt}}), "IntelEngine"); err == nil {
+	if out, err := chat(intelRole(), withLang([]Msg{{Role: "user", Content: prompt}}), "IntelEngine"); err == nil {
 		var r struct {
 			Outcome string `json:"outcome"`
 			Loss    int    `json:"loss"`
@@ -1163,6 +1261,14 @@ func bizRun(p *bizPlan, ev *bizEvent, day string) {
 		if d < 40 {
 			came = true
 		}
+		if alive > 0 {
+			if out := bizCasualtyCheck(ev, s); out != "" { // (2.2.38) interrupted
+				bizLeave(ev)
+				bizLeaving(ev, 25*time.Second)
+				end(out, false)
+				return
+			}
+		}
 		switch {
 		case alive == 0:
 			end(fmt.Sprintf("%s won't be back: all %d of them are down.", capFirst(ev.Group), len(ev.IDs)), false)
@@ -1452,7 +1558,7 @@ func planBiz(place, kind, tod string) (bizPick, error) {
 		histText += "\n\nAt " + playerName() + "'s OTHER places (different businesses at different addresses; none of this happened at " + place + "):\n" + strings.Join(elseLines, "\n")
 	}
 	good := bizLean(hist)
-	kinds := bizKindsFor(good, hist)
+	kinds := bizKindsFit(place, bizKindsFor(good, hist)) // (2.2.38) only visits this kind of place gets
 	lean := `This time it's TROUBLE for the business, a different kind than the last visits: the police with questions, a gang wanting protection money, a rival crew sizing it up, someone furious about something that happened, an inspector or an insurance man looking for a problem (or a bribe). They come to TALK first, not to attack.`
 	if good {
 		lean = `This time it's GOOD NEWS for the business: a real chance to make money or friends. For example an investor or a buyer with an actual offer (give the number), someone big wanting to book or rent the place, a supplier with a sweet deal, a big order, a celebrity or influencer who wants in, a skilled person after a job, a grateful regular with a tip-off, a reporter doing a story that's good publicity. Friendly or businesslike; they want something too, but it's worth hearing.`
@@ -1500,7 +1606,7 @@ Answer only JSON: {"kind":"...","group":"who they are, short (e.g. 'three men fr
 	var pick bizPick
 	msgs := []Msg{{Role: "user", Content: prompt}}
 	for try := 0; try < 2; try++ {
-		out, err := chat("default", withLang(msgs), "IntelEngine")
+		out, err := chat(intelRole(), withLang(msgs), "IntelEngine")
 		if err != nil {
 			docWrite("intel", "business event at "+place+": the AI didn't answer ("+err.Error()+"); a stock one is used")
 			break
@@ -1590,7 +1696,7 @@ func bizVisitorNote(id string) []string {
 		return nil
 	}
 	lead := "one of"
-	if ev.Leader == id {
+	if ev.leaderNow() == id {
 		lead = "the one doing the talking for"
 	}
 	note := fmt.Sprintf("Right now you're %s %s, at %s (%s's place). That's who you are here, whatever else your life is. Why you came: %s.", lead, ev.Group, ev.Place, playerName(), ev.Purpose)
@@ -1599,7 +1705,7 @@ func bizVisitorNote(id string) []string {
 	for _, o := range ev.IDs {
 		if o != id {
 			nm := npcName(o)
-			if o == ev.Leader {
+			if o == ev.leaderNow() {
 				nm += " (doing the talking)"
 			}
 			mates = append(mates, nm)
@@ -1629,6 +1735,12 @@ func bizVisitorNote(id string) []string {
 		}
 	}
 	note += fmt.Sprintf(" You're not %s's friend and not on his side: you came for your own reasons, and you talk to him like the outsider you are.", playerName())
+	if dn := ev.downList(); len(dn) > 0 { // (2.2.38) they saw it
+		note += fmt.Sprintf(" %s of your group went down here, in front of you: you know it, it shakes you, and it changes how you deal with this.", strings.Join(dn, " and "))
+		if ev.leaderNow() == id && ev.leaderNow() != ev.Leader {
+			note += " With " + npcName(ev.Leader) + " down, you're the one speaking for your group now."
+		}
+	}
 	if ev.Result != nil && ev.Result.Load() != 0 {
 		note += " It's been settled: you're done here and leaving now. You don't hang around, start new business, or go anywhere with him."
 	}
@@ -1763,7 +1875,8 @@ func stockBiz(place, kind string) bizPick {
 		"customer_trouble":  {Group: "two unhappy customers", Purpose: "they say they got ripped off at " + place + " and want it made right", TalkTo: "employee", Mood: "tense", Opener: "Hey! We need to talk about what happened last time."},
 	}
 	if kind == "" || stock[kind].Group == "" {
-		kind = bizKinds[rand.Intn(len(bizKinds))]
+		ks := bizKindsFit(place, bizKinds) // (2.2.38) one that fits the place
+		kind = ks[rand.Intn(len(ks))]
 	}
 	p := stock[kind]
 	p.Kind, p.Count = kind, bizCrewSize(kind, 2+rand.Intn(2))
@@ -2015,4 +2128,55 @@ func placeStaffText(place, task, fallback string) {
 		text = fallback
 	}
 	npcTextsN(who.Key, truncate(text, 400), "", "business_visit", true)
+}
+
+// (2.2.38) visits that make sense for the place (what the player wrote about it, its name, its staff): customers
+// complaining only where customers come; a private event booked only at a venue; a delivery never to someone's home.
+var (
+	bizPublicRe = regexp.MustCompile(`(?i)\b(shop|store|bar|club|nightclub|strip|lounge|restaurant|diner|cafe|café|coffee|bakery|salon|barber|tattoo|dealership|motel|hotel|gas|station|market|liquor|pawn|gym|arcade|bowling|cinema|theater|theatre|casino|boutique|spa|car ?wash|garage|mechanic|body ?shop|food|taco|pizza|burger)\b`)
+	bizVenueRe  = regexp.MustCompile(`(?i)\b(bar|club|nightclub|lounge|restaurant|hotel|venue|beach|rooftop|casino|strip|ballroom|hall|yacht|pool)\b`)
+	bizHomeRe   = regexp.MustCompile(`(?i)\b(home|house|apartment|condo|residence|safehouse|safe house|stash|trailer)\b`)
+)
+
+func bizKindFits(kind, place string) bool {
+	desc := place + " " + placeInfo(place)
+	public := bizPublicRe.MatchString(desc)
+	if !public {
+		all, _ := staffAt(place)
+		for _, e := range all {
+			if roleCustomerFacing(e.Role) {
+				public = true
+				break
+			}
+		}
+	}
+	switch kind {
+	case "customer_trouble":
+		return public
+	case "opportunity":
+		return bizVenueRe.MatchString(desc)
+	case "delivery", "inspector":
+		return !bizHomeRe.MatchString(desc) || public
+	}
+	return true
+}
+
+func bizKindsFit(place string, kinds []string) []string {
+	var out []string
+	for _, k := range kinds {
+		if bizKindFits(k, place) {
+			out = append(out, k)
+		}
+	}
+	if len(out) == 0 { // nothing in this time's pool fits: the visits any place can get
+		for _, k := range []string{"business_visit", "insurance", "police_inquiry", "rival_crew"} {
+			if indexOf(kinds, k) >= 0 {
+				out = append(out, k)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return kinds
+	}
+	return out
 }

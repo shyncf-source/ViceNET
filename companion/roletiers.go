@@ -25,6 +25,7 @@ var openRouterRoleRecs = map[string]roleRec{
 	"vision":                     {"", "Stays on the default: it needs a model that sees pictures, and the default is already the cheap one.", "google/gemini-3-flash-preview", "Sharper descriptions of the screenshot."},
 	"listening":                  {"", "Stays on the default: it needs a model that hears audio.", "", "Stays on the default: Gemini is the model on OpenRouter that takes audio."},
 	"DiaryGeneration":            {"deepseek/deepseek-v4.1-flash", "Cheap; shorter entries.", "openai/gpt-6.2-sol", "The most lifelike diaries."},
+	"IntelEngine":                {"deepseek/deepseek-v4.1-flash", "Cheap; plainer jobs and visits.", "openai/gpt-6.2-sol", "The most inventive, best-judged jobs."},
 	"UniversalTranslator":        {"deepseek/deepseek-v4.1-flash", "Cheap; fewer languages handled well.", "openai/gpt-6.2-sol", "The most faithful accents and languages; slower."},
 }
 

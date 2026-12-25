@@ -1203,6 +1203,30 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 	if embedded && ctxRep != nil && (action == "" || strings.EqualFold(action, "NONE")) && len(ctxRep.excludedActs) > 0 && !combat {
 		action, params = actionFallback(n, trigger, speech, ctxRep.excludedActs)
 	}
+	// (2.2.38) "there, done" with nothing done while the player's request is open: the request's own action is
+	// looked for (if they'd agreed, it runs); if nothing runs, their next line is told it wasn't done
+	if ctxRep != nil && target == "player" && !combat {
+		ran := action != "" && !strings.EqualFold(action, "NONE")
+		if !ran && claimDoneRe.MatchString(speech) {
+			if r := openRequest(speaker); r != nil {
+				var cands []*ActionDef
+				for _, a := range acts {
+					for _, ra := range r.Actions {
+						if a.Name == ra {
+							cands = append(cands, a)
+						}
+					}
+				}
+				if len(cands) > 0 && roleUsable("action_evaluation") {
+					if a, p := selectAction(n, trigger, speech, cands); a != "" && !strings.EqualFold(a, "NONE") {
+						action, params, ran = a, p, true
+						docWrite("action", fmt.Sprintf("%s said it was done without doing it: %s found for the open request", n.Name, a))
+					}
+				}
+			}
+		}
+		noteReplyClaim(speaker, speech, ran)
+	}
 	// (2.1.28) you asked for their number and they said it out loud: that IS giving it (the AI often skipped the
 	// action and only spoke the digits). The number they said becomes theirs.
 	if (action == "" || strings.EqualFold(action, "NONE")) && target == "player" && playerAskedNumber() && !hasContact(speaker) && spokenNumberRe.MatchString(speech) && !soundsLikeDecline(speech) {
@@ -2117,6 +2141,7 @@ func promptExtras(n NPC, speaker, target string) []string {
 	out = append(out, gameMoodNote(speaker)...)   // (2.1.95)
 	out = append(out, bizVisitorNote(speaker)...) // (2.1.95) a business visitor knows why they're here
 	out = append(out, questPersonNote(n)...)      // (2.2.6) a quest they're part of (giver, someone to convince...)
+	out = append(out, assistAskNote(n)...)        // (2.2.38) their ask for help, waiting on the answer
 	out = append(out, onDutyNote(n)...)           // (2.2.10) on duty: the job shapes everything; their work outfit
 	out = append(out, placeInfoNote(n)...)        // (2.2.11) what the player wrote about the place they're at
 	out = append(out, customerNote(speaker)...)   // (2.2.11) a walk-in customer and the staff serving them

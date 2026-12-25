@@ -62,6 +62,7 @@ func travel(n NPC, x, y, z float64, run bool) string {
 			arg += ",run"
 		}
 		act("goto", n, "", arg)
+		navStart(n, x, y, z, run, "travel") // (2.2.38) supervised: retried, then their car, never a teleport
 		return "walking"
 	}
 	travelMu.Lock()

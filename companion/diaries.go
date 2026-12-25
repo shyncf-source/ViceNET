@@ -1,9 +1,7 @@
 package main
 
 import (
-	"encoding/json"
-	"fmt"
-	"math/rand"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -24,6 +22,15 @@ func diaryRole() string {
 		return "DiaryGeneration"
 	}
 	return "memory"
+}
+
+// intelRole (2.2.38): the IntelEngine role when it can be used (a key for its provider), else the dialogue model
+// (as before 2.2.38).
+func intelRole() string {
+	if roleUsable("IntelEngine") {
+		return "IntelEngine"
+	}
+	return "default"
 }
 
 func translatorRole() string {
@@ -49,8 +56,10 @@ func addDiary(id, text string) {
 	})
 }
 
-// runDiaries: every few minutes, the person with the most new to write about (and nothing written for a while)
-// writes an entry.
+// runDiaries (2.2.38): someone writes an entry only when something meaningful happened to them since their last
+// one (deterministic: no AI call to decide), at most once per diary interval; a significant event (a death, a
+// fight, a quest, a gift, a job, being hurt) makes them eligible sooner (after a third of the interval, at
+// least 10 minutes). Several new things go into one entry. Nothing new: no entry, no call.
 func runDiaries() {
 	for {
 		time.Sleep(90 * time.Second)
@@ -63,119 +72,168 @@ func runDiaries() {
 			every = 5 * time.Minute
 		}
 		type cand struct {
-			n    NPC
-			news int
+			n      NPC
+			weight float64
 		}
 		var best *cand
 		for _, n := range allNPCs() {
-			if n.Police || isAnimalModel(n.ModelName) || len(n.History) < 4 {
+			if n.Police || isAnimalModel(n.ModelName) || n.Deceased || n.Key == "" {
 				continue
 			}
 			last := time.Time{}
 			if len(n.Diary) > 0 {
 				last = n.Diary[len(n.Diary)-1].Time
 			}
-			if time.Since(last) < every {
+			sig, w, urgent := diaryNews(n)
+			if len(sig) == 0 {
 				continue
 			}
-			news := 0
-			for _, l := range n.History {
-				if l.Time.After(last) {
-					news++
-				}
+			wait := every
+			if urgent {
+				wait = max(every/3, 10*time.Minute)
+			}
+			if time.Since(last) < wait || w < 1.2 {
+				continue
 			}
 			if n.Persistent || n.Following || n.Guard {
-				news += 3
+				w += 0.5
 			}
-			if news >= 6 && (best == nil || news > best.news) {
-				best = &cand{n, news}
+			if best == nil || w > best.weight {
+				best = &cand{n, w}
 			}
 		}
-		if best == nil || rand.Intn(3) == 0 {
+		if best == nil {
 			continue
 		}
 		go diaryFor(best.n)
 	}
 }
 
+// diaryMeaningful: memory tags / sources / words that make a day worth writing about.
+var diaryTagRe = regexp.MustCompile(`(?i)\b(died|dead|killed|shot|fight|fought|attack|hurt|bleed|hospital|arrest|cops|quest|job|hired|fired|paid|money|gift|gave me|bought me|kissed|date|love|broke up|argued|betray|trust|promise|scared|afraid|threat|robbed|stole|wedding|funeral|birthday|moved|new home|business|deal|first time|never forget)\b`)
+
+// diaryNews: the significant memories since their last processed one (never re-sent), how much they weigh, and
+// whether one of them is the kind that can't wait (a death, a fight, being hurt).
+func diaryNews(n NPC) (sig []Memory, weight float64, urgent bool) {
+	for _, m := range memoriesOf(n.Key) {
+		if m.ID <= n.DiaryUpTo || m.Source == "diary" || m.Source == "thought" {
+			continue
+		}
+		tag := strings.Join(m.Tags, " ")
+		strong := diaryTagRe.MatchString(m.Content + " " + tag)
+		if m.Importance < 0.6 && !strong {
+			continue // routine: walking around, greetings, the weather
+		}
+		w := m.Importance
+		if strong {
+			w += 0.4
+		}
+		if regexp.MustCompile(`(?i)\b(died|dead|killed|shot|hurt|hospital|attack|fight)\b`).MatchString(m.Content) {
+			urgent = true
+		}
+		sig = append(sig, m)
+		weight += w
+	}
+	return sig, weight, urgent
+}
+
+// diaryFor: one entry from what's new (incremental: only memories after the last one covered), their previous
+// entry, and the relevant part of who they are; in the same call, any lasting change it showed (mood, opinion,
+// goal). Nothing new: skipped.
 func diaryFor(n NPC) {
-	last := time.Time{}
-	if len(n.Diary) > 0 {
-		last = n.Diary[len(n.Diary)-1].Time
+	sig, _, _ := diaryNews(n)
+	if len(sig) == 0 {
+		return
+	}
+	if len(sig) > 8 {
+		sig = sig[len(sig)-8:]
 	}
 	var lines []string
-	for _, l := range n.History {
-		if l.Time.After(last) {
-			lines = append(lines, l.Speaker+": "+l.Text)
+	upto := n.DiaryUpTo
+	for _, m := range sig {
+		lines = append(lines, "- "+m.Content+" ("+firstNonEmpty(m.GameTime, m.Time.Format("Jan 2 3:04 PM"))+")")
+		if m.ID > upto {
+			upto = m.ID
 		}
 	}
-	if len(lines) > 30 {
-		lines = lines[len(lines)-30:]
+	prev := ""
+	if len(n.Diary) > 0 {
+		prev = truncate(n.Diary[len(n.Diary)-1].Text, 500)
 	}
-	var mems []string
-	for _, m := range n.Memories {
-		mems = append(mems, m)
+	situation := "What happened since their last entry (their own memories):\n" + strings.Join(lines, "\n")
+	if prev != "" {
+		situation += "\n\nTheir last entry (don't repeat it; carry on from it):\n" + prev
 	}
-	if len(mems) > 8 {
-		mems = mems[len(mems)-8:]
-	}
-	situation := fmt.Sprintf("Their day so far. What was said around them:\n%s\nWhat they remember lately:\n%s",
-		strings.Join(lines, "\n"), strings.Join(mems, "\n"))
 	id := n.ID
 	if id == "" {
 		id = n.Key
 	}
 	if _, err := writeDiary(id, situation); err != nil {
 		logf("diary for %s: %v", n.Name, err)
+		return
+	}
+	withNPC(n.Key, func(x *NPC) {
+		if upto > x.DiaryUpTo {
+			x.DiaryUpTo = upto
+		}
+	})
+}
+
+// (2.2.38) refreshPublic is retired: it was a second AI call after every diary entry to rewrite the public profile.
+// A diary entry now returns, in the same reply, a short MOOD line when their mood really changed (applied to what
+// people can see on their face), and OPINION / GOAL lines when those changed (kept as memories); factual things
+// (age, job, looks, clothes) come from their records and the game, never from the model.
+
+var diaryFieldRe = regexp.MustCompile(`(?im)^\s*(MOOD|OPINION|GOAL)\s*:\s*(.+)$`)
+
+// splitDiaryReply: the entry, and the optional MOOD / OPINION / GOAL lines after it.
+func splitDiaryReply(out string) (entry, mood, opinion, goal string) {
+	for _, m := range diaryFieldRe.FindAllStringSubmatch(out, -1) {
+		v := strings.TrimSpace(m[2])
+		if strings.EqualFold(v, "none") || strings.EqualFold(v, "unchanged") || v == "-" {
+			v = ""
+		}
+		switch strings.ToUpper(m[1]) {
+		case "MOOD":
+			mood = v
+		case "OPINION":
+			opinion = v
+		case "GOAL":
+			goal = v
+		}
+	}
+	entry = strings.TrimSpace(diaryFieldRe.ReplaceAllString(out, ""))
+	return
+}
+
+// applyDiaryChanges: the validated changes go to the systems that own them (no extra call).
+func applyDiaryChanges(id, mood, opinion, goal string) {
+	n := npcSnapshot(id)
+	if n.Key == "" {
+		return
+	}
+	if mood != "" && len(mood) <= 60 {
+		withNPC(n.Key, func(x *NPC) {
+			if x.Bio != nil && x.Bio.Public != nil {
+				x.Bio.Public.FaceMood = mood
+			} else if x.Quick != nil && x.Quick.Public != nil {
+				x.Quick.Public.FaceMood = mood
+			}
+		})
+	}
+	if opinion != "" && len(opinion) <= 200 {
+		storeMemory(id, opinion, MemoryOpts{Importance: 0.65, Emotion: "reflective", Tags: []string{"diary", "opinion"}, Source: "diary"})
+	}
+	if goal != "" && len(goal) <= 200 {
+		storeMemory(id, "What I want now: "+goal, MemoryOpts{Importance: 0.65, Emotion: "determined", Tags: []string{"diary", "goal"}, Source: "diary"})
 	}
 }
 
-// refreshPublic (1.23): after a diary entry, what anyone can see about them (face, mood, what they're into,
-// tone, how they talk, how they come across) is brought up to date with how their day went.
-func refreshPublic(id, entry string) {
-	n := npcSnapshot(id)
-	if n.Key == "" {
-		if p, ok := personaByKey(id); ok {
-			n = p
-		} else {
-			return
-		}
+// compactWhere: one line of when and where (for background prompts that don't need the world report).
+func compactWhere() string {
+	s := currentWorld()
+	if s == nil {
+		return ""
 	}
-	var cur *PublicProfile
-	if n.Bio != nil && n.Bio.Public != nil {
-		cur = n.Bio.Public
-	} else if n.Quick != nil && n.Quick.Public != nil {
-		cur = n.Quick.Public
-	}
-	if cur == nil {
-		return
-	}
-	cj, _ := json.Marshal(cur)
-	role := "meta"
-	if !roleUsable(role) {
-		role = "default"
-	}
-	prompt := fmt.Sprintf("%s's public profile (what anyone around can see and tell about them in a few seconds):\n%s\n\nThey just wrote this in their diary:\n%s\n\nUpdate the public profile so it fits how they are now (mood on their face, how they come across); keep what hasn't changed. Same JSON fields (face_mood, likes, tone, age, speech_style, description), short values. Reply with the JSON object only.", n.Name, string(cj), entry)
-	out, err := chatMin(role, []Msg{{Role: "user", Content: prompt}}, n.Name+" (public)", 600)
-	if err != nil {
-		return
-	}
-	out = stripThinking(out)
-	if i, j := strings.Index(out, "{"), strings.LastIndex(out, "}"); i >= 0 && j > i {
-		out = out[i : j+1]
-	}
-	var np PublicProfile
-	if json.Unmarshal([]byte(out), &np) != nil || strings.TrimSpace(np.Description+np.FaceMood) == "" {
-		return
-	}
-	if np.Age == "" {
-		np.Age = cur.Age
-	}
-	withNPC(n.Key, func(x *NPC) {
-		if x.Bio != nil && x.Bio.Public != nil {
-			x.Bio.Public = &np
-		} else if x.Quick != nil {
-			x.Quick.Public = &np
-		}
-	})
+	return clockText(s) + ", " + describeLocation(s.Player.X, s.Player.Y, s.Player.Interior)
 }

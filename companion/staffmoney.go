@@ -281,7 +281,7 @@ func badDayReason(place string, es, hit []Employee, holding int) (string, int) {
 	}
 	prompt := fmt.Sprintf(`A business in Vice City (GTA VI): %s. The staff: %s. The manager is holding $%d in takings. Today something went wrong there that cost money, and it involved %s. Pick what happened, specific and believable for this kind of place and these people (a supplier shorted them, a fight scared customers off, a cop shakedown, equipment broke, someone skimmed, a robbery, bad weather, a rival undercut them...), and how bad it was: 1 a minor setback, 2 a bad day, 3 serious trouble, 4 a disaster. Mostly 1 or 2; 3 and 4 are rare and need a reason that big. One plain sentence, no quotes. Answer only JSON: {"reason":"...","severity":1}`,
 		place, strings.Join(roles, "; "), holding, strings.Join(who, " and "))
-	out, err := chat("default", withLang([]Msg{{Role: "user", Content: prompt}}), "IntelEngine")
+	out, err := chat(intelRole(), withLang([]Msg{{Role: "user", Content: prompt}}), "IntelEngine")
 	if err == nil {
 		var r struct {
 			Reason   string `json:"reason"`

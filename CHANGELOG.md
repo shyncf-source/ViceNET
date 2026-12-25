@@ -1,5 +1,67 @@
 # ViceNet changelog
 
+## 2.2.38
+
+**Actions follow what was asked, not who's standing there.** In your last session, BringFriend was offered on 83 of 173 lines, every line got exactly 3 actions, and Wanda never got ChangeDestination when you asked her for the GPS.
+- Actions are now retrieved from the conversation. The strongest signal is the line itself; then an open request still being followed up ("did you set it?", "do it now", "HELLO?"); then the last few lines and the places and people just named; then the situation (it no longer decides on its own).
+- An action asked for explicitly is required on the list, with its parameters. ComeAlong, CalmDown and Surrender aren't forced onto every line any more.
+- Retrieval uses all of an action's metadata, including mod actions' aliases, intents and examples. The number varies: up to 3 for a greeting, 6 normally, 10–12 for a task.
+- An open request is tracked per person (requested, agreed, attempted, done, failed). If they say it's done when no action ran, the next line says so plainly, so they can't just claim it again. If one of the request's actions fits the reply, it's picked once.
+- ChangeDestination works on foot too (a follower or someone within 12 m), not only riding with you. Its description says it marks the place on your map/GPS. When it fails, the failure is reported back to them.
+- Debug → Context & tokens → "actions why" shows, per line, the concepts found, the open request, the names referenced, and each action's score with why it was required, picked or left out.
+
+**Bios and diaries**
+- Dynamic bios are retired. A bio is written once (or when you ask), and becoming persistent keeps an existing bio. How someone changes over time goes into their diary. The per-person switch on the dashboard is replaced by a note.
+- Diaries are written only after something meaningful: new memories of theirs since their last entry that were important (or about a death, a fight, a job, money, a gift, a date, a promise...). A death, a fight or being hurt makes them eligible sooner. No new event means no entry and no AI call.
+- Each entry is sent only what's new (never the same memories twice), their previous entry, the relevant part of who they are, and a one-line where/when. The full persona, world report and history are no longer sent.
+- The second AI call after every entry (which rewrote the public profile) is gone. In the same reply the entry can return MOOD / OPINION / GOAL lines when those really changed. The mood goes on their face; opinions and goals are kept as memories.
+- A recent diary entry comes into a conversation when the line is about how they've been or feel, or about what the entry is about.
+- Debug → Context & tokens → "Cost by job": calls, tokens and cost per AI role.
+
+**IntelEngine**
+- New AI role "IntelEngine (quests & business)". Defaults: OpenRouter openai/gpt-oss-120b, temperature 0.3, reasoning low, 4096 tokens, 60 s, JSON output, 1 retry.
+- Jobs, business visits, business-event outcomes and staff money events use it. If its provider has no key, the dialogue model is used, as before.
+- Each role now has reasoning effort, JSON output and retries settings (LLM Roles page).
+- A reply that should be JSON but isn't is asked for once more. Each failure is kept with the provider and model and shown in Debug → Context & tokens. A provider that rejects the JSON-output parameter is asked without it afterwards.
+
+**Business**
+- **Casualties on a visit:** when one of the visitors goes down, the rest and your staff remember it, and their lines know it. If the leader goes down, the next one standing speaks for them. If half or more are down and nobody's fighting, the visit ends with the rest leaving.
+- **About the Place:** what you wrote about a place is found by where the place is, not only its exact name (a renamed workplace keeps it).
+- **Visit types fit the place:** customer complaints only where customers come, private-event bookings only at venues, no deliveries to a home. This applies to the stock visits used when the AI fails, too.
+- **Employees, several at once (Employees page):** tick them, then fire, put the uniform back on, or let them wear their own clothes.
+- **Workplace spots:** remove, archive (never used or re-learned) or restore each spot (Debug → Staff & cars).
+- **Uniforms:**
+  - A role has a men's and a women's uniform, each set from someone of that sex wearing it. With only one set, the other sex gets the closest matching pieces, as before.
+  - An employee counts as in uniform only once it's really on. Before, a refused uniform still counted as worn, and was never tried again on that body.
+  - The uniform's state per employee (applying, applied, failed, incompatible) shows on the Employees page. A failed one is tried again after 2 minutes, up to 3 times.
+
+**Asked for help in person**
+- Someone you know (a contact, not a stranger, an enemy or a companion), talking with you, can ask you for help (RequestAssistance). IntelEngine writes the job the same way as a texted one, and they say it to your face. You answer in conversation (AcceptAssistanceQuest / DeclineAssistanceQuest), and the answer only stands when your own line says yes or no. There's no text, and one notice.
+- Finishing a job someone gave you moves how they see you once per job, in the relationship ledger (less each time for the same kind of thing that day).
+- Settings: Quests → "Asked for help in person", and the minutes before the same person asks again (45 by default).
+- Companions still never give jobs. The spec's "companion casual quests" weren't added, because they conflict with that rule.
+
+**Outfits**
+- **Clothing slots:** a new piece replaces what's in its slot (a hoodie replaces a sweatshirt, a helmet replaces a cap), and a full-body piece replaces what it covers. A jacket still goes over a shirt.
+  - The slots follow the game's layers. The slot hashes published by other tools weren't used: they couldn't be checked against this build.
+- **A replacement that didn't go on:** what it was replacing is put back on, so nobody is left without a shirt because the new one was refused.
+- **Dashboard "change":** now one transaction (old piece off, new one on, verified). Before, the old piece came off first, on its own.
+- **Face check under a hat:** a hat only excuses one or two missing hair pieces. A cap that took the face with it is now caught and rolled back.
+- **Outfit tab changes:**
+  - Permanent by default: kept on them and put back after a respawn or a restart, companion or not.
+  - Temporary: only for now.
+  - Uniform: becomes their role's uniform.
+  - Each person keeps their last 10 outfit changes and their last outfit verified with their face whole. The full verified result (applied, refused, put back) comes back to the dashboard.
+
+**Independent NPC navigation (companion movement unchanged)**
+- People ViceNet sends somewhere on foot who aren't your companions are supervised:
+  - A failed walk is asked for again after 10 s.
+  - A second failure on a far trip sends them by their own car; on a near one, to a reachable spot nearer the goal.
+  - A third failure leaves them where they are (never a teleport).
+- In ViceNet.asi, only for non-companions: a long walk that's still moving no longer times out at 90 s, and the route is asked for again at most every 8 s.
+- Companions' follow, formations, tracking, obstacle avoidance, catch-up, cars, overflow cars, stealth and escort are unchanged. New regression tests check that a companion is never sent off or picked up by it.
+- Debug → Locomotion & talk → "Independent trips".
+
 ## 2.2.37
 
 **Dialogue prompts: about 78% smaller, same facts.** Your last session's dialogue calls had a median of 13,000 input tokens. The actions list alone was 18,600 characters: every eligible action with its full description, then all their names again.

@@ -79,6 +79,7 @@ func onLoco(line []byte) {
 		default:
 		}
 	}
+	navOnLoco(m.ID, m.Req, m.Owner, m.Ev, m.Why) // (2.2.38) independent trips (never a companion's)
 	ev := map[string]string{"started": "locomotion_started", "completed": "locomotion_completed", "failed": "locomotion_failed",
 		"suspended": "locomotion_suspended", "recovery": "locomotion_recovery_started", "refused": "locomotion_target_unreachable"}[m.Ev]
 	where := "a spot"
@@ -142,7 +143,13 @@ func webLocomotion(mux *http.ServeMux) {
 				act = append(act, x.ActualTokens)
 			}
 		}
-		writeJSON(w, map[string]any{"reports": l, "median_estimated": medianInt(est), "median_actual": medianInt(act), "optimization_on": C().CtxOptimize})
+		writeJSON(w, map[string]any{"reports": l, "median_estimated": medianInt(est), "median_actual": medianInt(act), "optimization_on": C().CtxOptimize,
+			"role_failures": roleFailures(), "by_role": callSummary(0)["by_role"]}) // (2.2.38) cost by job, IntelEngine failures
+	})
+	mux.HandleFunc("GET /api/v1/navigation/tasks", func(w http.ResponseWriter, r *http.Request) { // (2.2.38)
+		l := navTaskList()
+		sort.Slice(l, func(i, j int) bool { return l[i].LastTry.After(l[j].LastTry) })
+		writeJSON(w, map[string]any{"tasks": l})
 	})
 	mux.HandleFunc("GET /api/v1/intents", func(w http.ResponseWriter, r *http.Request) {
 		l, lg := intentSnapshot()

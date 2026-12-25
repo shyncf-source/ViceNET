@@ -52,28 +52,29 @@ const (
 
 // ctxReport: what the compiler did for one call (the AI call log and Debug → Context show it).
 type ctxReport struct {
-	At           time.Time      `json:"at"`
-	Speaker      string         `json:"speaker"`
-	Target       string         `json:"target"`
-	Profile      ctxProfile     `json:"profile"`
-	Budget       int            `json:"budget_tokens"`
-	Sections     map[string]int `json:"section_tokens"`
-	Estimated    int            `json:"estimated_tokens"`
-	Eligible     int            `json:"eligible_actions"`
-	Selected     []string       `json:"selected_actions"`
-	Excluded     int            `json:"excluded_actions"`
-	Memories     int            `json:"memories"`
-	Events       int            `json:"events"`
-	Evicted      []string       `json:"evicted,omitempty"`
-	CompileMS    float64        `json:"compile_ms"`
-	ActualTokens int            `json:"actual_input_tokens,omitempty"`
-	CachedTokens int            `json:"cached_input_tokens,omitempty"`
-	FirstTokenMS int64          `json:"first_token_ms,omitempty"`
-	FirstAudioMS int64          `json:"first_audio_ms,omitempty"`
-	TotalMS      int64          `json:"total_ms,omitempty"`
-	Prompt       string         `json:"prompt,omitempty"`        // with Context debug logging on
-	LegacyPrompt string         `json:"legacy_prompt,omitempty"` // the old layout, for comparison
-	LegacyTokens int            `json:"legacy_tokens,omitempty"`
+	At           time.Time        `json:"at"`
+	Speaker      string           `json:"speaker"`
+	Target       string           `json:"target"`
+	Profile      ctxProfile       `json:"profile"`
+	Budget       int              `json:"budget_tokens"`
+	Sections     map[string]int   `json:"section_tokens"`
+	Estimated    int              `json:"estimated_tokens"`
+	Eligible     int              `json:"eligible_actions"`
+	Selected     []string         `json:"selected_actions"`
+	Excluded     int              `json:"excluded_actions"`
+	Memories     int              `json:"memories"`
+	Events       int              `json:"events"`
+	Evicted      []string         `json:"evicted,omitempty"`
+	Retrieval    *retrievalReport `json:"action_retrieval,omitempty"` // (2.2.38) why these actions
+	CompileMS    float64          `json:"compile_ms"`
+	ActualTokens int              `json:"actual_input_tokens,omitempty"`
+	CachedTokens int              `json:"cached_input_tokens,omitempty"`
+	FirstTokenMS int64            `json:"first_token_ms,omitempty"`
+	FirstAudioMS int64            `json:"first_audio_ms,omitempty"`
+	TotalMS      int64            `json:"total_ms,omitempty"`
+	Prompt       string           `json:"prompt,omitempty"`        // with Context debug logging on
+	LegacyPrompt string           `json:"legacy_prompt,omitempty"` // the old layout, for comparison
+	LegacyTokens int              `json:"legacy_tokens,omitempty"`
 	excludedActs []*ActionDef
 	selectedActs []*ActionDef
 }
@@ -274,7 +275,9 @@ var (
 		"Third-party":    ``,
 		"Quest decision": `accept|decline|yes|no|deal|choose`,
 	}
-	alwaysWhenEligible = map[string]bool{"BizAgreed": true, "BizRefused": true, "ComeAlong": true, "StopFollowing": false, "CalmDown": true, "Surrender": true}
+	// (2.2.38) only truly situational ones (eligible = the situation is about them); ComeAlong / CalmDown /
+	// Surrender were on this list and so were offered on every line they were eligible for
+	alwaysWhenEligible = map[string]bool{"BizAgreed": true, "BizRefused": true}
 )
 
 var actCamelRe = regexp.MustCompile(`([a-z])([A-Z])`)
@@ -361,21 +364,24 @@ func compactAction(a *ActionDef) string {
 		}
 		ps = append(ps, k)
 	}
-	desc := firstSentence(renderDescription(a, ""))
-	if len(desc) > 110 {
-		desc = desc[:107] + "..."
-	}
+	desc := conciseDesc(firstSentence(renderDescription(a, "")))
 	return fmt.Sprintf("%s(%s): %s", a.Name, strings.Join(ps, ","), desc)
 }
 
+// shortHint (2.2.38): a parameter's meaning in a few words, only when it's complete in a few words (a clause cut
+// in the middle, like "name or description of who you", is worse than none: the name alone is then shown).
 func shortHint(d string) string {
-	d = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(d, "optional:"), "optional"))
-	if i := strings.IndexAny(d, ".;("); i > 0 {
+	d = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(d), "optional:"), "optional"))
+	d = strings.TrimSpace(strings.TrimPrefix(d, ","))
+	if i := strings.IndexAny(d, ".;(:"); i > 0 {
+		d = d[:i]
+	}
+	if i := strings.Index(d, ", "); i > 0 && len(strings.Fields(d[:i])) <= 7 {
 		d = d[:i]
 	}
 	f := strings.Fields(d)
-	if len(f) > 6 {
-		f = f[:6]
+	if len(f) > 7 || len(f) == 0 {
+		return ""
 	}
 	h := strings.Join(f, " ")
 	if strings.ContainsAny(h, ",)=") {
@@ -615,6 +621,13 @@ func compileDialogueContext(n NPC, s *Snapshot, speaker, target, trigger string,
 	for _, r := range ranked {
 		rest = append(rest, r.t)
 	}
+	// (2.2.38) the conversation's open request (asked, not yet done) and what "it" / "there" refers to
+	if rn := requestNote(speaker); rn != "" {
+		crit = append([]string{rn}, crit...)
+	}
+	if refs := referencedEntities(n, speaker); len(refs) > 0 && followUpRe.MatchString(said) {
+		crit = append(crit, "Named just before in this conversation (what \"it\", \"there\", \"him\", \"her\" most likely mean): "+strings.Join(refs, ", "))
+	}
 	secs = append(secs, &ctxSection{key: "mind_critical", title: "ON YOUR MIND", items: crit})
 	secs = append(secs, &ctxSection{key: "mind", title: "ALSO ON YOUR MIND", items: rest, evict: 4, minItems: 0})
 
@@ -713,6 +726,9 @@ func compileDialogueContext(n NPC, s *Snapshot, speaker, target, trigger string,
 		}
 	}
 	rep.Memories = len(mems)
+	if d := diaryForLine(n, said, mems); d != "" && prof != profSimple && prof != profAmbient { // (2.2.38)
+		secs = append(secs, &ctxSection{key: "diary", title: "WHAT YOU WROTE IN YOUR DIARY LATELY (how you feel about it; private)", text: d, evict: 6})
+	}
 	secs = append(secs, &ctxSection{key: "memories", title: "MEMORIES THAT COME TO MIND (only if they fit what's said now)", items: mems, evict: 7, minItems: 1})
 	if lt, ok := data["Lately"].([]Recalled); ok && len(lt) > 0 && prof != profSimple && prof != profAmbient {
 		var l []string
@@ -801,15 +817,17 @@ func compileDialogueContext(n NPC, s *Snapshot, speaker, target, trigger string,
 	}
 
 	// actions: ranked, compact
+	needCars, needLocal, needNumbers := false, false, false
 	if len(acts) > 0 {
 		var sel, rst []*ActionDef
+		mand := map[string]bool{}
 		if c.CtxDynamicActions {
-			sel, rst = rankActions(acts, said+" "+firstNonEmptyStr(data["Since"])+" "+you, pc, prof)
+			sel, rst, mand, rep.Retrieval = retrieveActions(n, speaker, target, said, acts, you, pc, prof)
 		} else {
 			sel = acts
 		}
 		rep.selectedActs, rep.excludedActs = sel, rst
-		var lines []string
+		var lines, mlines []string
 		for _, a := range sel {
 			line := actMetaOf(a).compact
 			// a mod's action, shortlisted: its full parameter definitions now (enumerations are never sent for
@@ -817,13 +835,36 @@ func compileDialogueContext(n NPC, s *Snapshot, speaker, target, trigger string,
 			if strings.HasPrefix(a.Source, "api:") && a.Params != "" && actionMetaFromMod(a.Name).compact == "" {
 				line += " PARAMS: " + truncate(a.Params, 700)
 			}
-			lines = append(lines, line)
+			if mand[a.Name] {
+				mlines = append(mlines, line)
+			} else {
+				lines = append(lines, line)
+			}
 			rep.Selected = append(rep.Selected, a.Name)
+			// what an action needs to be used right goes in with it (its IDs come from these lists)
+			if strings.Contains(a.Params, "Cars around") {
+				needCars = true
+			}
+			if strings.Contains(a.Params, "Things you can do here") {
+				needLocal = true
+			}
+			if a.Name == "GiveContactToPlayer" || a.Name == "ShareNumber" {
+				needNumbers = true
+			}
 		}
 		rep.Excluded = len(rst)
-		if len(lines) > 0 {
-			secs = append(secs, &ctxSection{key: "actions", title: "ACTIONS AVAILABLE", items: lines, evict: 5, minItems: min(len(lines), 3)})
+		// mandatory ones (what the player asked for) are never cut; the rest are, lowest-ranked first
+		if len(mlines) > 0 {
+			secs = append(secs, &ctxSection{key: "actions_required", title: "ACTIONS AVAILABLE (for what was just asked)", items: mlines})
 		}
+		if len(lines) > 0 {
+			t := "ACTIONS AVAILABLE"
+			if len(mlines) > 0 {
+				t = "OTHER ACTIONS AVAILABLE"
+			}
+			secs = append(secs, &ctxSection{key: "actions", title: t, items: lines, evict: 5})
+		}
+		addDeps(&secs, data, needCars, needLocal, needNumbers)
 	}
 
 	// mods' decorators that ask to be in dialogue (or belong to a shortlisted action, or match the topic):
@@ -1004,17 +1045,18 @@ var pendingCtx sync.Map
 
 // ctxCallInfo: the breakdown kept with the AI call.
 type ctxCallInfo struct {
-	Profile   string         `json:"profile"`
-	Budget    int            `json:"budget_tokens"`
-	Estimated int            `json:"estimated_tokens"`
-	Sections  map[string]int `json:"section_tokens"`
-	Eligible  int            `json:"eligible_actions"`
-	Selected  int            `json:"selected_actions"`
-	Excluded  int            `json:"excluded_actions"`
-	Memories  int            `json:"memories"`
-	Events    int            `json:"events"`
-	CompileMS float64        `json:"compile_ms"`
-	Evicted   []string       `json:"evicted,omitempty"`
+	Profile   string           `json:"profile"`
+	Budget    int              `json:"budget_tokens"`
+	Estimated int              `json:"estimated_tokens"`
+	Sections  map[string]int   `json:"section_tokens"`
+	Eligible  int              `json:"eligible_actions"`
+	Selected  int              `json:"selected_actions"`
+	Excluded  int              `json:"excluded_actions"`
+	Memories  int              `json:"memories"`
+	Events    int              `json:"events"`
+	CompileMS float64          `json:"compile_ms"`
+	Evicted   []string         `json:"evicted,omitempty"`
+	Retrieval *retrievalReport `json:"action_retrieval,omitempty"`
 }
 
 // compactDialogueMessages: the compact layout in the same cache order: the stable system part (rules, then who
@@ -1187,4 +1229,82 @@ func legacyDialogueCustomized() bool {
 		}
 	}
 	return false
+}
+
+// addDeps (2.2.38): the lists a shortlisted action takes its IDs from, if they aren't in already.
+func addDeps(secs *[]*ctxSection, data map[string]any, cars, local, numbers bool) {
+	has := map[string]bool{}
+	for _, s := range *secs {
+		has[s.key] = true
+		if (s.key == "vehicles" && cars) || (s.key == "local" && local) || (s.key == "numbers" && numbers) {
+			s.evict = 0 // a shortlisted action needs it: not cut
+		}
+	}
+	if cars && !has["vehicles"] {
+		if ca, _ := data["CarsAround"].(string); ca != "" {
+			*secs = append(*secs, &ctxSection{key: "vehicles", title: "CARS AROUND (IDs for GetInCar and HijackCarForPlayer)", text: ca})
+		}
+	}
+	if local && !has["local"] {
+		if lt, _ := data["LocalThings"].(string); lt != "" {
+			*secs = append(*secs, &ctxSection{key: "local", title: "THINGS YOU CAN DO HERE (LocalInteraction with the ID makes you really do it)", text: lt})
+		}
+	}
+	if numbers && !has["numbers"] {
+		if pn, _ := data["PhoneNumbers"].(string); pn != "" {
+			*secs = append(*secs, &ctxSection{key: "numbers", title: "PHONE NUMBERS YOU KNOW (never make one up)", text: pn})
+		}
+	}
+}
+
+// conciseDesc (2.2.38): the first sentence, and if that's long, its first complete clause (at a ":", ";", " - " or
+// ", "), never a word cut in half and never "...".
+func conciseDesc(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) <= 140 {
+		return s
+	}
+	for _, sep := range []string{": ", "; ", " - ", " (", ", "} {
+		if i := strings.Index(s, sep); i >= 30 && i <= 140 {
+			return strings.TrimSpace(s[:i]) + "."
+		}
+	}
+	if i := strings.LastIndex(s[:140], " "); i > 40 {
+		return strings.TrimSpace(s[:i]) + "."
+	}
+	return s
+}
+
+var diaryAskRe = regexp.MustCompile(`(?i)\b(how (are|have) you (been|doing|feeling)|how do you feel|what do you think (of|about)|you okay|are you ok|been thinking|lately|last night|yesterday|the other day|what happened|still mad|still upset|about us|about me)\b`)
+
+// diaryForLine (2.2.38): their latest diary entry (what things meant to them) when the line is about how they've
+// been or feel, or about someone or something the entry is about; not when a recalled memory already carries it.
+func diaryForLine(n NPC, said string, mems []string) string {
+	if len(n.Diary) == 0 || said == "" {
+		return ""
+	}
+	e := n.Diary[len(n.Diary)-1]
+	if time.Since(e.Time) > 72*time.Hour {
+		return ""
+	}
+	for _, m := range mems {
+		if strings.Contains(m, truncate(e.Text, 40)) {
+			return ""
+		}
+	}
+	rel := diaryAskRe.MatchString(said)
+	if !rel {
+		ew := ctxWords(e.Text)
+		hits := 0
+		for w := range ctxWords(said) {
+			if len(w) >= 4 && ew[w] {
+				hits++
+			}
+		}
+		rel = hits >= 2
+	}
+	if !rel {
+		return ""
+	}
+	return truncate(e.Text, 360)
 }
