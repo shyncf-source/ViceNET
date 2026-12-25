@@ -1,5 +1,68 @@
 # ViceNet changelog
 
+## 2.2.36
+
+Includes PR #109 (companions' long guns: the trunk fix, the strap and the gesture), merged in with no changes.
+
+**People who come over to talk say what they came for**
+- Why someone came over (a visit, a business visit, a job's contact calling out, ApproachPlayer, GoOver to say something) is now a conversation intent, kept against the person's record (a respawn or relink doesn't lose it).
+- It counts as said only when a line carrying the reason was actually played to you. "Hey, how are you?" no longer clears it. A line that was cut off, expired in the queue, dropped as out of range or stopped by a guardrail leaves it owed.
+- If you speak first, their answer is told to acknowledge what you said and bring up the reason in the same line. They introduce themselves only if they've never met you.
+- An opening that never came across is tried again when it fits: within 8 m, you not talking, 12 s apart, at most 3 tries, never over you. If you're away it's deferred.
+- Visits: the arrival line and its delivery are tracked separately. A visitor's other lines are held only until the reason is really said, not merely asked for.
+- Lines prepared ahead belong to the encounter they were made for. One from an earlier visit is never said in a new one.
+- ApproachPlayer takes a purpose (said on arrival, owed until said). Without one it's still just a silent approach.
+- GoOver to the player now follows you as you move (it used to walk to where you stood). Going over to say something no longer allows the quiet option. Going over to look at something can still stay silent.
+- A walk-over that failed is no longer treated as being there. A line meant face to face isn't said from more than 12 m away.
+
+**Outfits: verified, one change at a time**
+- Every change (WearClothes, ChangeOutfit, ChangeOutfitItem, taking things off, dressing for a place, kept-outfit restores, role outfits) now runs as one operation per person, start to finish:
+  - read, apply, wait for the game, read again;
+  - check their own face, hair, skin and hands right after, at about 3 s and, if anything was unstable, at about 5 s;
+  - put their body back if needed. If a body part still won't stay, the clothing just put on comes off again, is remembered as clashing with their face, and is never put on them again;
+  - check which requested pieces are really on, then save.
+- Only pieces that really went on are reported, published or remembered. A skirt the game refused is never "worn". Partial results say so ("put on the blouse; couldn't put on the skirt").
+- If what they agreed to put on didn't go on, they say so in one line. A change that works needs no extra AI call.
+- An outfit that wasn't stable is never saved as a companion's kept outfit. An automatic restore never runs over a change in progress.
+- A skirt or dress request never gets pants, jeans or shorts. A kind of garment with no category of its own picks nothing rather than something random.
+- A piece known as clothing only from someone else's reading is never taken off a person whose own body was never read (it could be their hair).
+- The old respawn-based changeOutfit is confirmed unreachable (a test guards it).
+
+**Quests: talking about the right thing, and money changing hands once**
+- SpeakToNPC can have a topic. A job step whose own words name a subject ("Confront Ray about the money he owes") gets it automatically.
+- Such a step is done only when the topic was really brought up (by you, if required) and they answered to it. Greeting Ray no longer completes "confront Ray".
+- Each line is judged only when it could matter (one short question, as PersuadeNPC already did). A judgement that comes back after the step moved on is thrown away.
+- Nothing changes hands on a greeting any more:
+  - CollectMoney needs the money talked about and the payer agreeing. A refusal or "give me more time" is shown and nothing is paid.
+  - TransferMoney needs you to offer the money in a line to them.
+  - Item hand-overs need the item mentioned.
+- Every payment and hand-over is a record on the quest (who to whom, amount or item, reason, status), saved with it, and made at most once per step across reloads, restarts and retries.
+- One left half-done when the game closed is marked uncertain, never retried on its own, and can be settled on the Quests page.
+- Memories come from that record with names ("Ray paid Jason $500 (Ray's debt)"), never an ambiguous "you". A payment this game build can't really make is recorded as a ledger entry, not as a real one.
+- Quests can branch: `onSuccess`, `onFailure`, `onDecision` (an option leads to its own steps), `endsQuest`. Without them, steps run in order as before.
+- New step VisitPlayer: someone comes to you (or to a place of yours) and tells you why, through the existing visit system.
+  - Done on arrival, or once the reason was really said (and you answered, if required).
+  - The visitor never becomes your companion from it.
+  - After a reload the visit is brought back without repeating an opening already said, and an opening that was cut off is said again.
+- The debt_collector template now finds them, has it out about the debt, collects once they agree, then reports back.
+- New templates: Protection visit (business_protection_visit) and A favour in person (personal_assistance_visit). In both the giver comes to you; there's no text offer.
+
+**Business visits run as quests**
+- A business visit at your place now also gets a quiet quest, started at once with no phone offer:
+  - they arrive and their opening (the actual demand) is really said;
+  - you talk it over;
+  - you decide;
+  - the yes or no ending happens;
+  - they leave.
+- The decision is judged from your words. BizAgreed and BizRefused still exist, but they only stand when you really said yes or no (or stalled 3 minutes for a no). A visitor can't declare that you agreed.
+- The money is recorded once, with names.
+- The visit's own notice stays the one notice. These encounters don't count toward your active-jobs limit.
+- The world side (spawning, the drive, walking up, a fight with your staff, the fight if they turn on you, leaving) still runs in the business-visit code. An ending happens in one place only, whichever side gets there first.
+
+**Dashboard**
+- Debug → Locomotion & talk shows why people came over (state, tries, what happened) and the recent outfit changes.
+- Quests show each mission's money and item records, with buttons to settle an uncertain one.
+
 ## 2.2.35
 
 **Companions dying at a rooftop bar.** The log showed what happened: companions who got stuck or left behind on the roof were teleported ("brought onto your path", "put beside you" after the lift, "2 m behind you") to spots with no floor under them, beyond the railing or on crumbs laid in the lift shaft, and they fell. Now:

@@ -306,6 +306,9 @@ api("/api/v1/actions", {"name": "TM_Wave", "description": "Wave.", "callbackUrl"
 assert any(a["name"] == "TM_Wave" for a in api("/api/fw/actions")["actions"])
 pv = api("/api/fw/prompt/preview", {"name": "dialogue_system", "npc": B})
 assert len(pv["messages"]) >= 2 and pv["messages"][0]["cache"], pv
+# (2.2.36) conversation intents and outfit transactions are reported; the visit templates are registered
+iv = api("/api/v1/intents"); assert "intents" in iv and "log" in iv, iv
+ot = api("/api/v1/outfits/transactions"); assert "log" in ot, ot
 print("framework OK")
 
 # 9. Persistent NPCs: ask for a number -> GiveContactToPlayer -> ViceNet ID, Meta name, DOB; recall respawns.

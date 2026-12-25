@@ -46,6 +46,7 @@ func droppedUtterance(u *utterance) *utterance {
 	u.audio <- nil
 	u.started = make(chan struct{})
 	u.done = make(chan struct{})
+	u.dropped.Store(true)
 	close(u.started)
 	close(u.done)
 	return u

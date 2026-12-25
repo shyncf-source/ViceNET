@@ -55,6 +55,7 @@ type bizEvent struct {
 	Amount              int
 	Payer               string
 	Result              *atomic.Int32 // 0 open, 1 the player agreed, 2 the player refused
+	QuestID             string        // (2.2.36) the quest that runs this visit (quest_bizvisit.go)
 }
 
 // bizNear (2.2.6): you're close enough that the leader is about to talk to you (or already is).
@@ -894,7 +895,11 @@ func spawnBizStage(place string, x, y, z float64, pick bizPick, stage string) (*
 	if stage == "fight" || stage == "shootout" {
 		ptrig = fmt.Sprintf("(You speak for %s, at %s. It came to a fight with the staff; %s (whose place it is) just showed up. Shout at him what this is about: %s.)", pick.Group, place, playerName(), pick.Purpose)
 	}
-	setIntroOwed(ev.Leader, ptrig) // (2.2.15) said first, or at the start of the answer if you speak first
+	// (2.2.15) said first, or at the start of the answer if you speak first; (2.2.36) a structured intent: owed until
+	// a line that carries the purpose is actually played to you
+	registerIntent(convIntent{Live: ev.Leader, Target: "player", Opening: ptrig, Source: "business", Reason: pick.Purpose,
+		Topic: pick.Purpose, Required: true, WantReply: pick.Deal != "", Fallback: pick.Opener, QuestID: ev.QuestID})
+	createBizQuest(ev, pick) // (2.2.36) the stages and the decision run as a quest (quest_bizvisit.go)
 	go prepArrival(ev.Leader, ptrig, stage == "shootout")
 	go bizStaffWatch(ev) // (2.1.93) your people never keep shooting someone who's down or not fighting
 	emitEvent("business_event", map[string]any{"kind": pick.Kind, "place": place, "group": pick.Group, "purpose": pick.Purpose, "stage": stage}, ev.Leader, target,
@@ -951,6 +956,7 @@ func bizWalkUp(ev *bizEvent, trig string) {
 				dropPrepped(ev.Leader)
 				return
 			}
+			noteIntentTry(ev.Leader)
 			if !speakPrepped(ev.Leader, "player") {
 				requestSpeak(P1Directed, "biz-arrive", trig, 0, func(t *SpeechTurn) { npcRespondT(ev.Leader, "player", trig, 0, t) })
 			}
@@ -1893,17 +1899,21 @@ func bizResolve(ev *bizEvent, yes bool, why string) string {
 		return ""
 	}
 	s := currentWorld()
+	bizDecided(ev, yes) // (2.2.36) the visit's quest takes the same branch
 	if yes {
 		switch ev.Payer {
 		case "player":
-			if r := takeFromPlayer(ev.Amount); r == payShort {
+			r := takeFromPlayer(ev.Amount)
+			if r == payShort {
 				ev.Result.Store(2)
 				docWrite("intel", fmt.Sprintf("business event at %s: you agreed but didn't have $%d", ev.Place, ev.Amount))
 				return bizResolveNo(ev, s, "he agreed but didn't have the money")
 			}
+			recordBizPayment(ev, false, map[int]string{payDone: "completed", payLedger: "ledger", payFailed: "failed"}[r])
 			noticeInfo("", "At "+ev.Place, fmt.Sprintf("You paid %s $%s.", ev.Group, commas(ev.Amount)))
 		case "them":
-			giveToPlayer(ev.Amount)
+			r := giveToPlayer(ev.Amount)
+			recordBizPayment(ev, true, map[int]string{payDone: "completed", payLedger: "ledger", payFailed: "failed", payShort: "failed"}[r])
 			noticeInfo("", "At "+ev.Place, fmt.Sprintf("%s paid you $%s.", capFirst(ev.Group), commas(ev.Amount)))
 		}
 		for _, id := range ev.IDs {

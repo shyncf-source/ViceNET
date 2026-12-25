@@ -465,6 +465,22 @@ func findCloth(desc string, male bool, skip map[string]bool) (clothingItem, bool
 		}
 		pool = append(pool, cand{x.it, sc, q.kind != "" && sc >= 10 && nameHitOf(x, kd)})
 	}
+	// (2.2.36) the kind asked for is a hard requirement: a kind with no categories of its own picks nothing when no
+	// piece really is that kind by its words (it used to fall back to anything, scored by colour); one with
+	// categories stays inside them; and a skirt or a dress is never pants, jeans or shorts, whatever the catalogue
+	// filed it under
+	if q.kind != "" && len(kd.hit) > 0 && !kindHit && kd.cats == nil { // (kinds with categories: those already bind it)
+		return clothingItem{}, false
+	}
+	if legWear[q.kind] {
+		k := pool[:0]
+		for _, c := range pool {
+			if !legNotSkirtRe.MatchString(strings.ToLower(c.it.Name + " " + c.it.Style)) {
+				k = append(k, c)
+			}
+		}
+		pool = k
+	}
 	if q.kind != "" && kindHit { // only pieces that really are that kind (by their real name, when any are)
 		k := pool[:0]
 		for _, c := range pool {
@@ -490,6 +506,11 @@ func findCloth(desc string, male bool, skip map[string]bool) (clothingItem, bool
 	}
 	return pool[rand.Intn(n)].it, true
 }
+
+// legWear (2.2.36): kinds that are not pants (a request for one never gets pants, jeans or shorts).
+var legWear = map[string]bool{"skirt": true, "miniskirt": true, "pencilskirt": true, "maxiskirt": true, "dress": true, "minidress": true,
+	"maxidress": true, "cocktaildress": true, "sundress": true, "gown": true}
+var legNotSkirtRe = regexp.MustCompile(`\b(pants|jeans|shorts|trousers|joggers|leggings|chinos|cargos|slacks|sweatpants)\b`)
 
 func nameHitOf(x cmItem, kd kindDef) bool {
 	for _, h := range kd.hit {

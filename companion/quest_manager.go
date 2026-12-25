@@ -93,6 +93,9 @@ func questCount(st ...QuestStatus) int {
 	defer questMu.Unlock()
 	n := 0
 	for _, q := range questByID {
+		if encounterQuest(*q) { // (2.2.36) encounters (business visits) aren't jobs: they never hold one back
+			continue
+		}
 		for _, s := range st {
 			if q.Status == s {
 				n++
@@ -219,9 +222,19 @@ func validateQuest(q *Quest) error {
 				return fmt.Errorf("objective %s (%s): %v", o.ID, o.Type, err)
 			}
 		}
+		// (2.2.36) branches go to objectives that exist (checked once all ids are known, below)
+		// (2.2.36) a talk step whose words name a subject ("Confront Ray about the money he owes") gets it as its
+		// topic: a greeting never finishes it
+		if t := topicFromObjective(o); t != "" {
+			if o.Params == nil {
+				o.Params = map[string]any{}
+			}
+			o.Params["topic"] = t
+		}
 		// (2.2.26) nobody down or dead, no gang member and nobody with a grudge as the person a step sends you to
 		// (fighting someone is the exception: DefeatNPC, CompleteBrawl)
-		if o.Type != "DefeatNPC" && o.Type != "CompleteBrawl" {
+		// (2.2.36) an encounter (a business visit) brings whoever came: a gang member doing the talking included
+		if o.Type != "DefeatNPC" && o.Type != "CompleteBrawl" && !encounterQuest(*q) {
 			for _, k := range []string{"actorId", "otherId"} {
 				if vn := pStr(o, k); vn != "" {
 					if n, ok := personaByID(vn); ok {
@@ -263,7 +276,34 @@ func validateQuest(q *Quest) error {
 	if q.CompletionDurationGameMinutes > 0 && q.CompletionDurationGameMinutes < 10 {
 		return errors.New("completionDurationGameMinutes: at least 10 game minutes")
 	}
+	// (2.2.36) branches go to objectives that exist; a decision's branches name its options
+	for _, o := range q.Objectives {
+		for _, id := range append([]string{o.OnSuccess, o.OnFailure}, mapVals(o.OnDecision)...) {
+			if id != "" && !seen[id] {
+				return fmt.Errorf("objective %s: branch to %q, which isn't an objective of this quest", o.ID, id)
+			}
+		}
+		if len(o.OnDecision) > 0 {
+			opts := map[string]bool{}
+			for _, op := range decisionOptions(o) {
+				opts[strings.ToLower(strings.TrimSpace(op))] = true
+			}
+			for op := range o.OnDecision {
+				if !opts[strings.ToLower(strings.TrimSpace(op))] {
+					return fmt.Errorf("objective %s: onDecision names %q, which isn't one of its options", o.ID, op)
+				}
+			}
+		}
+	}
 	return nil
+}
+
+func mapVals(m map[string]string) []string {
+	var out []string
+	for _, v := range m {
+		out = append(out, v)
+	}
+	return out
 }
 
 // createQuest: a validated quest, kept as a draft until it's offered.
@@ -408,7 +448,7 @@ func decideQuest(id, decision, messageID string) (Quest, error) {
 	case "accept":
 		active := 0
 		for _, x := range questByID {
-			if x.Status == QInProgress || x.Status == QAccepted {
+			if (x.Status == QInProgress || x.Status == QAccepted) && !encounterQuest(*x) { // (2.2.36) an encounter isn't a job
 				active++
 			}
 		}
@@ -606,8 +646,9 @@ func questTick() {
 				dirty = true
 				oc := *o
 				out = append(out, questAnnounce{kind: "quest_objective_completed", q: copyQuest(q), obj: &oc})
-				if q.Current+1 < len(q.Objectives) {
-					startObjectiveLocked(q, q.Current+1)
+				if next := nextObjectiveIndex(q, o, true); next >= 0 {
+					skipBetweenLocked(q, next)
+					startObjectiveLocked(q, next)
 					n := *q.cur()
 					out[len(out)-1].extra = objWords(copyQuest(q), &n) // one notice: "done - next: ..."
 					out = append(out, questAnnounce{kind: "quest_objective_started", q: copyQuest(q), obj: &n, quiet: true})
@@ -629,6 +670,14 @@ func questTick() {
 					if q.Current+1 < len(q.Objectives) {
 						startObjectiveLocked(q, q.Current+1)
 					}
+					continue
+				}
+				if next := nextObjectiveIndex(q, o, false); next >= 0 { // (2.2.36) a failure branch, not the end
+					o.Status, o.Reason = ObjFailed, r.Reason
+					q.hist("objective_failed", string(ObjActive), string(ObjFailed), o.ID, r.Reason+" (branch: "+o.OnFailure+")")
+					skipBetweenLocked(q, next)
+					startObjectiveLocked(q, next)
+					dirty = true
 					continue
 				}
 				o.Status, o.Reason = ObjFailed, r.Reason
@@ -900,7 +949,7 @@ func quietFollowUp(q Quest) {
 
 // questNotice: one notice per event (the game UI's card, with the giver's picture).
 func questNotice(q Quest, title, text string) {
-	if !C().QuestNotifications {
+	if !C().QuestNotifications || encounterQuest(q) { // (2.2.36) an encounter's own notice is the one notice
 		return
 	}
 	if C().GameNotices {
@@ -915,6 +964,9 @@ func questNotice(q Quest, title, text string) {
 // any other (urgent turn, keyed per quest), never on the phone.
 func questReaction(a questAnnounce) {
 	q := a.q
+	if encounterQuest(q) { // (2.2.36) the visitors and your people react in the scene itself
+		return
+	}
 	var what string
 	switch a.kind {
 	case "quest_objective_completed":
@@ -965,4 +1017,55 @@ func questReaction(a questAnnounce) {
 	}
 	requestSpeak(P3Reaction, "quest:"+q.ID, trig, 0, func(t *SpeechTurn) { npcRespondT(who, "player", trig, 0, t) })
 	docWrite("quests", fmt.Sprintf("%s: %s reacts (%s)", q.Title, npcName(who), what))
+}
+
+// nextObjectiveIndex (2.2.36): where a quest goes after objective o. Done: its decision branch (the option chosen),
+// else onSuccess, else the next one in order; -1 when it ends the quest (endsQuest, or it was the last).
+// Failed: onFailure's index, or -1 (the quest fails as before).
+func nextObjectiveIndex(q *Quest, o *QuestObjective, done bool) int {
+	idx := func(id string) int {
+		for i, x := range q.Objectives {
+			if x.ID == id {
+				return i
+			}
+		}
+		return -1
+	}
+	if !done {
+		if o.OnFailure != "" {
+			return idx(o.OnFailure)
+		}
+		return -1
+	}
+	if len(o.OnDecision) > 0 {
+		chosen := strings.ToLower(strings.TrimSpace(pStr(o, "chosen")))
+		for opt, id := range o.OnDecision {
+			if strings.ToLower(strings.TrimSpace(opt)) == chosen {
+				if i := idx(id); i >= 0 {
+					return i
+				}
+			}
+		}
+	}
+	if o.OnSuccess != "" {
+		if i := idx(o.OnSuccess); i >= 0 {
+			return i
+		}
+	}
+	if o.EndsQuest {
+		return -1
+	}
+	if q.Current+1 < len(q.Objectives) {
+		return q.Current + 1
+	}
+	return -1
+}
+
+// skipBetweenLocked: objectives jumped over by a branch are skipped (shown as not taken).
+func skipBetweenLocked(q *Quest, next int) {
+	for i := q.Current + 1; i < next && i < len(q.Objectives); i++ {
+		if x := q.Objectives[i]; x.Status == "" || x.Status == ObjInactive {
+			x.Status, x.Reason = ObjSkipped, "another branch was taken"
+		}
+	}
 }

@@ -10,17 +10,30 @@ import (
 // 15 s at most). Not on the phone, not to themselves, not in a car (either of them), not in a fight, and not
 // across more than 60 m (that's a shout, not a walk). A companion is held from following you while they walk
 // over, and goes back to it once they're there.
-func walkOverToTalk(speaker, target string) {
+// (2.2.36) the approach result, so a failed walk is never taken for being there: AlreadyInRange, Arrived, Failed,
+// Cancelled, Suspended, TargetUnavailable, TimedOut, NotApplicable (no walk: together, in a car, too far...).
+const (
+	apInRange  = "AlreadyInRange"
+	apArrived  = "Arrived"
+	apFailed   = "Failed"
+	apCancel   = "Cancelled"
+	apSuspend  = "Suspended"
+	apGone     = "TargetUnavailable"
+	apTimedOut = "TimedOut"
+	apNA       = "NotApplicable"
+)
+
+func walkOverToTalk(speaker, target string) string {
 	if target == "" || target == "self" || target == "phone" || speaker == target {
-		return
+		return apNA
 	}
 	s := currentWorld()
 	if s == nil {
-		return
+		return apNA
 	}
 	p, ok := s.ped(speaker)
 	if !ok || p.Dead || p.Veh || p.Combat || p.Shoot || p.Flee || unconscious(p) || aimingAt(speaker) != "" {
-		return
+		return apNA
 	}
 	pos := func(w *Snapshot) (float64, float64, float64, bool) {
 		if target == "player" {
@@ -31,25 +44,28 @@ func walkOverToTalk(speaker, target string) {
 	}
 	tx, ty, tz, ok := pos(s)
 	if !ok {
-		return
+		return apGone
 	}
 	// (2.1.78) not when they're together: the people they're with ("Who they're with"), the same crew, or you
 	// and your companions (a companion talking to you or to another companion)
 	if target == "player" {
 		if isCompanionID(speaker) {
-			return
+			return apNA
 		}
 	} else {
 		if isTogether(speaker, target) || (isCompanionID(speaker) && isCompanionID(target)) {
-			return
+			return apNA
 		}
 		if t, ok := s.ped(target); ok && crewPair(p, t) {
-			return
+			return apNA
 		}
 	}
 	d := dist(p.X, p.Y, p.Z, tx, ty, tz)
-	if d <= 5 || d > 60 {
-		return
+	if d <= 5 {
+		return apInRange
+	}
+	if d > 60 {
+		return apNA
 	}
 	run := d > 20 || talkUrgent(speaker)
 	if inTalk(speaker) {
@@ -71,16 +87,30 @@ func walkOverToTalk(speaker, target string) {
 		}
 		q, ok1 := w.ped(speaker)
 		tx, ty, tz, ok2 := pos(w)
-		if !ok1 || !ok2 || q.Dead || q.Combat || q.Veh {
-			return
+		if !ok2 {
+			return apGone
+		}
+		if !ok1 || q.Dead || q.Combat || q.Veh {
+			return apCancel
 		}
 		dd := dist(q.X, q.Y, q.Z, tx, ty, tz)
 		if dd <= 3.5 {
-			return
+			return apArrived
 		}
 		// (2.2.26) the locomotion controller said the walk is over (arrived, or it couldn't get there)
 		if st := locoNow(speaker); !lastGo.IsZero() && st.At.After(lastGo) && (st.State == "completed" || st.State == "failed" || st.State == "cancelled" || st.State == "suspended") {
-			return
+			switch st.State {
+			case "completed":
+				if dd <= 6 {
+					return apArrived
+				}
+				return apFailed // "done" but not near them (they moved on): not there
+			case "failed":
+				return apFailed
+			case "cancelled":
+				return apCancel
+			}
+			return apSuspend
 		}
 		if lastGo.IsZero() {
 			// (2.2.26) the game's route planner to the person themselves (round furniture, cars and walls; ViceNet.asi
@@ -98,4 +128,5 @@ func walkOverToTalk(speaker, target string) {
 			sendCmd("ACT", "approach", speaker, tid, pace)
 		}
 	}
+	return apTimedOut
 }

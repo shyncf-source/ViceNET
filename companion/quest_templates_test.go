@@ -6,8 +6,8 @@ import (
 )
 
 func TestQuestTemplates(t *testing.T) {
-	if len(questTemplates) != 30 {
-		t.Fatalf("%d templates, want 30", len(questTemplates))
+	if len(questTemplates) != 32 {
+		t.Fatalf("%d templates, want 32", len(questTemplates))
 	}
 	seen := map[string]bool{}
 	for _, q := range questTemplates {
@@ -15,7 +15,7 @@ func TestQuestTemplates(t *testing.T) {
 			t.Errorf("template id %s twice", q.ID)
 		}
 		seen[q.ID] = true
-		if err := checkBlocks(q.Blocks); err != nil {
+		if err := checkTemplateBlocks(q.Blocks); err != nil {
 			t.Errorf("template %s: %v", q.ID, err)
 		}
 		if strings.TrimSpace(q.Seed) == "" || strings.TrimSpace(q.Name) == "" {

@@ -48,6 +48,10 @@ func addDialogue(speakerID, targetID, text, source string, vanilla bool, ctx str
 	if !vanilla {
 		go questHeard(speakerID, targetID, text) // (2.2.6) quest steps that need a conversation
 	}
+	if speakerID == "player" && targetID != "" {
+		go intentHeardReply("player", targetID) // (2.2.36) the answer an opening was waiting for
+		notePlayerLineTo(targetID, text)        // (2.2.36) what you really said (a decision an NPC reports is checked against it)
+	}
 	go noteNameHeard(speakerID, text)
 	if ctx != "whisper" { // (2.2.31) a whisper names nobody to the people around
 		go noteNPCNamesHeard(speakerID, text) // (2.1.29)

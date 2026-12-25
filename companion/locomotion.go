@@ -131,6 +131,49 @@ func locoNow(id string) locoState {
 }
 
 func webLocomotion(mux *http.ServeMux) {
+	// (2.2.36) conversation intents (why someone came over, and whether it's been said), outfit transactions, and
+	// settling a quest payment left uncertain
+	mux.HandleFunc("GET /api/v1/intents", func(w http.ResponseWriter, r *http.Request) {
+		l, lg := intentSnapshot()
+		sort.Slice(l, func(i, j int) bool { return l[i].Created.After(l[j].Created) })
+		writeJSON(w, map[string]any{"intents": l, "log": lg})
+	})
+	mux.HandleFunc("GET /api/v1/outfits/transactions", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]any{"log": outfitTxRecent()})
+	})
+	mux.HandleFunc("POST /api/v1/quests/{id}/transactions/{oid}", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Status string `json:"status"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		if in.Status != "completed" && in.Status != "failed" {
+			http.Error(w, "status: completed (it went through) or failed (it didn't: it can be tried again)", 400)
+			return
+		}
+		t, ok := questTxn(r.PathValue("id"), r.PathValue("oid"))
+		if !ok {
+			http.Error(w, "no transaction for that step", 404)
+			return
+		}
+		if in.Status == "failed" {
+			questMu.Lock()
+			if q := questByID[t.QuestID]; q != nil {
+				var keep []QuestTransaction
+				for _, x := range q.Transactions {
+					if x.ObjectiveID != t.ObjectiveID {
+						keep = append(keep, x)
+					}
+				}
+				q.Transactions = keep
+				saveQuestsLocked()
+			}
+			questMu.Unlock()
+		} else {
+			t.Status = "completed"
+			putTxn(t)
+		}
+		writeJSON(w, map[string]any{"ok": true})
+	})
 	mux.HandleFunc("GET /api/v1/locomotion", func(w http.ResponseWriter, r *http.Request) {
 		locoMu.Lock()
 		var out []locoState

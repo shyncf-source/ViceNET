@@ -125,7 +125,7 @@ var actionDefs = []*ActionDef{
 	{Name: "WalkAway", Category: "Movement", DefaultOn: true, Description: "End the conversation and walk away.",
 		Effect: "wanders off", When: "on foot, not following", eligible: func(p Ped, n NPC, s *Snapshot) bool { return onFoot(p) && !n.Following },
 		run: func(s *Snapshot, n NPC, _ map[string]string) string { act("walk_away", n, "", ""); return "" }},
-	{Name: "ApproachPlayer", Category: "Movement", DefaultOn: true, Experimental: true, Params: `{"pace": "walk (default) or run (only when it's urgent: danger, anger, excitement)"}`,
+	{Name: "ApproachPlayer", Category: "Movement", DefaultOn: true, Experimental: true, Params: `{"pace": "walk (default) or run (only when it's urgent: danger, anger, excitement)", "purpose": "optional: what you're going over to say or ask (then you say it when you get there)", "initiateConversation": "optional: true (default when there's a purpose) or false (just moving closer)", "urgency": "optional: normal or urgent"}`,
 		Description: "Walk over to the player (run only when it's urgent).",
 		Effect:      "TASK_GO_TO_ENTITY at walking pace, or running", When: "on foot, more than 3 m away", eligible: func(p Ped, n NPC, s *Snapshot) bool { return onFoot(p) && s.distToPlayer(p) > 3 },
 		run: func(s *Snapshot, n NPC, prm map[string]string) string {
@@ -133,7 +133,20 @@ var actionDefs = []*ActionDef{
 			if strings.EqualFold(strings.TrimSpace(prm["pace"]), "run") || talkUrgent(n.ID) {
 				pace = "run"
 			}
+			if strings.EqualFold(strings.TrimSpace(prm["urgency"]), "urgent") {
+				pace = "run"
+			}
 			act("approach", n, "", pace)
+			// (2.2.36) going over to say something: the purpose is a conversation intent, kept through the walk and
+			// said on arrival (a walk that fails leaves it owed: tried again once they're close). No purpose, or
+			// initiateConversation false: just moving closer, silently.
+			purpose := strings.TrimSpace(prm["purpose"])
+			ic := strings.ToLower(strings.TrimSpace(prm["initiateConversation"]))
+			if purpose != "" && ic != "false" && ic != "no" {
+				registerIntent(convIntent{Live: n.ID, Target: "player", Source: "approach", Reason: purpose, Topic: purpose, Required: true,
+					Opening: "(You walked over to " + playerName() + " to say this: " + purpose + ". Say it to them now, in your own words.)"})
+				go approachThenSay(n.ID)
+			}
 			return ""
 		}},
 	{Name: "SwitchSeat", Category: "Movement", DefaultOn: true, Params: `{"seat": "optional: 0 front passenger, 1 and 2 the back seats; empty = the next free passenger seat"}`,
@@ -361,17 +374,19 @@ var actionDefs = []*ActionDef{
 			}
 			go func() {
 				time.Sleep(1200 * time.Millisecond)
-				got, missing, err := dressOutfit(pid, outfit, pieces)
+				r, missing, err := dressOutfitR(pid, outfit, pieces)
 				if err != nil {
 					publish("action", n.Name, "ChangeOutfit: "+err.Error(), nil)
+					outfitReport(n, pid, name, firstNonEmpty(outfit, pieces), outfitResult{Status: "rejected", Requested: outfit, Rejected: missing, Note: err.Error()}, "changed into")
 					return
 				}
 				note := ""
 				if len(missing) > 0 {
 					note = " (nothing like " + strings.Join(missing, ", ") + " in the game's clothes for them)"
 				}
-				docWrite("outfits", fmt.Sprintf("%s changed into %s for %q%s", name, got, outfit, note))
-				emitEvent("outfit_changed", nil, n.ID, pid, EmitOpts{Text: fmt.Sprintf("%s changed into %s", name, got), ShortLived: true, Importance: 2})
+				docWrite("outfits", fmt.Sprintf("%s: %q → %s%s", name, outfit, outfitResultLine(r), note))
+				// (2.2.36) the event and what they know come from what's really on them, after it was checked
+				outfitReport(n, pid, name, firstNonEmpty(outfit, pieces), r, "changed into")
 			}()
 			return ""
 		}},
@@ -437,7 +452,12 @@ var actionDefs = []*ActionDef{
 			return ev != nil && ev.Result != nil && ev.Result.Load() == 0
 		},
 		run: func(s *Snapshot, n NPC, prm map[string]string) string {
-			return bizResolve(bizVisitorOf(n.ID), true, "they said yes")
+			ev := bizVisitorOf(n.ID)
+			if ok, why := bizDecisionOK(ev, true, prm["_forced"] == "1"); !ok { // (2.2.36) only what the player really said
+				prm["_failed"] = why
+				return ""
+			}
+			return bizResolve(ev, true, "they said yes")
 		}},
 	{Name: "BizRefused", Category: "Business", DefaultOn: true,
 		Description: "You came to {{ player.name }}'s place on business (see your situation): they just REFUSED, stalled you off or told you where to go. What you set out for a no happens, right now (a crew shaking them down goes for them).",
@@ -447,7 +467,12 @@ var actionDefs = []*ActionDef{
 			return ev != nil && ev.Result != nil && ev.Result.Load() == 0
 		},
 		run: func(s *Snapshot, n NPC, prm map[string]string) string {
-			return bizResolve(bizVisitorOf(n.ID), false, "they refused")
+			ev := bizVisitorOf(n.ID)
+			if ok, why := bizDecisionOK(ev, false, prm["_forced"] == "1"); !ok { // (2.2.36)
+				prm["_failed"] = why
+				return ""
+			}
+			return bizResolve(ev, false, "they refused")
 		}},
 	{Name: "AcceptItemFromPlayer", Category: "Items & money", DefaultOn: true, Params: `{"item": "what the player hands you"}`,
 		Description: "Take something the player is handing you (\"here, take my sunglasses\", \"take my gun\"). Only when they actually offer it in words: never when they refuse, and never take it yourself.", Effect: "ViceNet inventory: moves it from the player to you (a gun leaves the player's inventory for real and goes into yours: you can draw and use it once the game confirms it)", When: "the player offered it",

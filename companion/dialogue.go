@@ -729,7 +729,24 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 			}
 			sendCmd("ACT", "face", speaker, ft, "")
 		}
-		walkOverToTalk(speaker, target) // (2.1.78) over to them first, then the line
+		// (2.1.78) over to them first, then the line; (2.2.36) a walk that failed isn't being there: a line meant face
+		// to face isn't said from across the street (one they came to say stays owed and is tried again)
+		if r := walkOverToTalk(speaker, target); r != apInRange && r != apArrived && r != apNA {
+			if w := currentWorld(); w != nil {
+				if q, ok := w.ped(speaker); ok {
+					far := 0.0
+					if target == "player" {
+						far = w.distToPlayer(q)
+					} else if t, ok := w.ped(target); ok {
+						far = math.Hypot(q.X-t.X, q.Y-t.Y)
+					}
+					if far > 12 {
+						docWrite("turn", fmt.Sprintf("%s couldn't get over to %s (%s, %.0f m off): the line isn't said from there", n.Name, npcName(target), r, far))
+						return
+					}
+				}
+			}
+		}
 		applyTalkPackage(speaker, target)
 		go keepFacing(speaker, target) // (2.2.4) they look at each other for the whole line
 		// (2.2.26) a companion talking with someone else keeps their talk hold for 45 s from every line (the follow
@@ -1095,11 +1112,8 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 	speech = naturalizeUnknownReferences(speaker, target, speech) // (2.1.94) no names of people they don't know; (2.2.35) aware of who it's said to
 	custNoteLine(speaker)                                         // (2.2.14) a walk-in customer's talk is still going
 	noteIntroExchange(speaker, target, speech)                    // (2.2.35) introductions between people who do not know each other
-	if target == "player" {
-		clearIntroOwed(speaker) // (2.2.15) they've spoken to you: their intro is said
-	}
-	written := speech               // with every beat still in it
-	speech = capRoleplay(n, speech) // (1.31) balanced asterisks; a beat only now and then
+	written := speech                                             // with every beat still in it
+	speech = capRoleplay(n, speech)                               // (1.31) balanced asterisks; a beat only now and then
 	if strings.TrimSpace(speech) == "" {
 		return
 	}
@@ -1144,6 +1158,7 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 	}
 	tr.mark("voice_requested")
 	u := sayToneVU(speaker, n.Name, speech, tone, n, vol, combat || turn.overriding()) // (2.2.6) a combat / fear line cuts a normal one off
+	go intentWatch(speaker, target, speech, u)                                         // (2.2.36) what they came to say counts as said only once it's played and carries the reason
 	finishRest()                                                                       // (2.2.17) the rest of the reply, now the line is under way
 	keepThought(speaker, thought, speech, target)
 	if hasVibe && target == "player" && !combat {

@@ -558,29 +558,9 @@ var (
 	greetMu   sync.Mutex
 	greeted   = map[string]bool{} // quest+step -> the person in it has called out to you
 	greetPrep = map[string]bool{} // quest+step -> their first line is being made ahead
-	introMu   sync.Mutex
-	introDue  = map[string]string{} // entity -> the intro they owe you (said first, or at the start of their answer)
 )
 
-func setIntroOwed(id, trig string) { introMu.Lock(); introDue[id] = trig; introMu.Unlock() }
-func clearIntroOwed(id string)     { introMu.Lock(); delete(introDue, id); introMu.Unlock() }
-func introOwed(id string) bool {
-	introMu.Lock()
-	defer introMu.Unlock()
-	_, ok := introDue[id]
-	return ok
-}
-
-// introNote (2.2.15): someone who still owes you their intro (you spoke first): their answer starts with it.
-func introNote(id string) []string {
-	introMu.Lock()
-	t, ok := introDue[id]
-	introMu.Unlock()
-	if !ok {
-		return nil
-	}
-	return []string{"[FIRST LINE] You haven't introduced yourself to " + playerName() + " yet, and they've just spoken to you. Answer them AND do your intro in the same line, intro first: " + strings.Trim(t, "()")}
-}
+// (2.2.36) setIntroOwed / clearIntroOwed / introOwed / introNote: convintent.go (structured intents)
 
 // runQuestGreet (2.2.14): the person a job sends you to speaks first when you walk up (within 14 m, on foot or
 // slow), once per step: who they are, that they're the one, what it's about, in their own voice. You walked up to
@@ -635,7 +615,8 @@ func runQuestGreet() {
 			}
 			id := p.ID
 			if !prepped {
-				setIntroOwed(id, trig)
+				registerIntent(convIntent{Live: id, Target: "player", Opening: trig, Source: "quest", Reason: what, Topic: what,
+					Required: true, QuestID: q.ID, ObjectiveID: o.ID})
 				go prepArrival(id, trig, false)
 			}
 			if d > 14 {
@@ -646,9 +627,8 @@ func runQuestGreet() {
 				dropPrepped(id)
 				continue // already said (you spoke first and their answer had it)
 			}
-			if speakPrepped(id, "player") {
-				clearIntroOwed(id)
-			} else {
+			noteIntentTry(id)
+			if !speakPrepped(id, "player") {
 				requestSpeak(P1Directed, "quest-greet", trig, 0, func(t *SpeechTurn) { npcRespondT(id, "player", trig, 1, t) })
 			}
 			docWrite("quests", fmt.Sprintf("%s: %s calls out to you (%s)", q.Title, n.Name, what))
