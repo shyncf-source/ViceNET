@@ -75,7 +75,7 @@ func companionsReact(s *Snapshot, trig string) {
 		if (p.Follower || p.Guard) && !p.Dead && s.distToPlayer(p) < nearbyR()+3 {
 			id := p.ID
 			go requestSpeak(P2Urgent, "state", trig, 0, func(t *SpeechTurn) {
-				if unpromptedHeld(id, "reaction") { // (2.1.55)
+				if unpromptedHeld(id, "reaction") || afraidSkip(id, trig) { // (2.1.55) nor a word about the view right after a fright
 					return
 				}
 				npcRespondT(id, "player", trig, 1, t)

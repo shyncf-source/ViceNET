@@ -285,7 +285,11 @@ func detectEvents(prev, cur *Snapshot) {
 	observePlayer(prev, cur) // (2.2.29)
 	actsTick(prev, cur)
 	wpObserve(cur)
-	detectCarStops(cur)   // (2.0.90) gas, repairs, resprays
+	detectCarStops(cur)                        // (2.0.90) gas, repairs, resprays
+	noteLateVehMarks(prev, cur)                // vehmarks.go
+	for _, l := range unnamedHits(prev, cur) { // carhits.go
+		docWrite("mood", l)
+	}
 	trackCombat(cur, old) // (2.0.66) fight states: the trigger, the changes, the end
 	noteStealth(cur)
 	detectWorldEvents(prev, cur)

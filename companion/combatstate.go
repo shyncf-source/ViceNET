@@ -104,7 +104,7 @@ func trackCombat(cur *Snapshot, old map[string]Ped) {
 			hit, hitBy = true, "player"
 		case o.HP > 0 && p.HP > 0 && p.HP < o.HP-4:
 			hit, hitBy = true, p.Tgt
-		case p.Hitv && !o.Hitv:
+		case p.Hitv && !o.Hitv && !lateVehMark(p.ID):
 			hit, hitBy = true, "car"
 		case p.Stun && !o.Stun:
 			hit, hitBy = true, p.Tgt

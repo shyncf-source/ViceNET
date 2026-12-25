@@ -116,6 +116,7 @@ type Player struct {
 	Stealth  bool     `json:"stealth"` // sneaking (crouched)
 	Conv     bool     `json:"conv"`    // a scripted (story) conversation is playing
 	Vcol     bool     `json:"vcol"`    // the player's vehicle hit something
+	Chits    []CarHit `json:"chits"`   // what it hit in the last 3 s (carhits.go); nil = an older plugin
 	Vbo      bool     `json:"vbo"`     // burnout
 	Vroll    bool     `json:"vroll"`   // rolled over
 	Vfire    bool     `json:"vfire"`   // on fire

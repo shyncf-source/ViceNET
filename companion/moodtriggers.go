@@ -23,6 +23,7 @@ func init() {
 		{"scared", "You're scared. Say it out loud: what's scaring you, what to do.", 1, 4},
 		{"worried", "You're worried about someone. Say it out loud, to them or about them.", 1, 6},
 		{"shaken", "You're shaken up. React out loud to what just happened.", 1, 6},
+		{"jolted", "It was only a small bump: no fear, no gasping, nobody hurt. One quick remark in the mood you were already in: a laugh, a tease, a grumble about the driving or about what got hit.", 0.7, 15},
 		{"alarmed", "Something's off and you're on edge. Say what you notice.", 0.8, 8},
 		{"startled", "That startled you. React out loud, right now.", 1, 4},
 		{"suspicious", "You've spotted the player sneaking around. Call them out on it: who are you, what are you doing?", 1, 10},

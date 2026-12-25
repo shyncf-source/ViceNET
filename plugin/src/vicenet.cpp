@@ -4238,6 +4238,7 @@ void compBlips() {
     }
 }
 
+#include "carhit.h"  // what the player's car hit
 void sendSnapshot() {
     Entity me = PLAYER::PLAYER_PED_ID();
     if (!me.valid() || !ENTITY::DOES_ENTITY_EXIST(me)) return;
@@ -4269,6 +4270,7 @@ void sendSnapshot() {
     o.kf("speed", ENTITY::GET_ENTITY_SPEED(veh.valid() ? veh : me));
     if (veh.valid()) {  // the player's vehicle: collisions (crashes), burnouts, damage
         o.kb("vcol", nativeOk(N_COLLIDED) && vh::invoke<bool>(N_COLLIDED, veh));
+        carhit::write(o);
         o.kb("vbo", nativeOk(N_BURNOUT) && vh::invoke<bool>(N_BURNOUT, veh));
         o.kb("vroll", nativeOk(N_VEH_ROLLED) && vh::invoke<bool>(N_VEH_ROLLED, veh));
         o.kb("vfire", nativeOk(N_VEH_FIRE) && vh::invoke<bool>(N_VEH_FIRE, veh));
@@ -4429,7 +4431,9 @@ void sendSnapshot() {
         o.ki("model", ENTITY::GET_ENTITY_MODEL(p));
         o.kb("male", PED::IS_PED_MALE(p));
         o.kb("human", PED::IS_PED_HUMAN(p));
-        o.ki("hp", ENTITY::GET_ENTITY_HEALTH(p));
+        int hpNow = ENTITY::GET_ENTITY_HEALTH(p);
+        carhit::g_seen[i] = {p, hpNow};
+        o.ki("hp", hpNow);
         o.kb("dead", PED::IS_PED_DEAD_OR_DYING(p, TRUE));
         // (2.0.18) downed (knocked out, alive) vs dying vs dead, from the game itself: only when it can matter
         if (nativeOk(N_DEATH_STATE) && (ENTITY::GET_ENTITY_HEALTH(p) < 160 || PED::IS_PED_RAGDOLL(p) || dist3(c, pc) < 30.f)) {  // (2.0.34) knocked out with health left too
@@ -4450,7 +4454,7 @@ void sendSnapshot() {
                 if (nativeOk(N_HORN) && vh::invoke<bool>(N_HORN, p)) o.kb("hn", true);
                 if (nativeOk(N_VEH_FIRE) && vh::invoke<bool>(N_VEH_FIRE, pv)) o.kb("vf", true);
                 if (nativeOk(N_VEH_ROLLED) && vh::invoke<bool>(N_VEH_ROLLED, pv)) o.kb("vr", true);
-                if (nativeOk(N_COLLIDED) && vh::invoke<bool>(N_COLLIDED, pv)) o.kb("vc", true);
+                if (nativeOk(N_COLLIDED) && carhit::bumped(pv)) o.kb("vc", true);  // not the road
                 if (nativeOk(N_ON_BIKE) && PED::IS_PED_ON_ANY_BIKE(p)) o.kb("bike", true);
             }
         }
@@ -11900,6 +11904,7 @@ void frameTick() {
                 g_pendRm.at = 0;
             }  // (2.0.20) native HUD available on this build?
             if (ready) quietSense(now);
+            if (ready && g_gtSame < 3) carhit::tick();  // every frame, also with the phone out; not while paused
             if (ready && g_quiet) {
                 // (2.0.14) pause menu / map / phone: a slow snapshot only
                 if (now >= nextSnap) { nextSnap = now + (g_gtSame >= 3 ? 2500 : 500); uint64_t t0 = nowMs(); sendSnapshot(); tSnap = nowMs() - t0; }

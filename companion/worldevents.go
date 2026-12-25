@@ -112,6 +112,7 @@ func passengersReact(what string, importance int) {
 			return // the driver is handled by npcDriverCrashReact
 		}
 	}
+	trig += crashSeenNote(s, what)
 	requestSpeak(P2Urgent, "passenger", trig, 0, func(t *SpeechTurn) { npcRespondT(r.ID, "player", trig, 0, t) })
 }
 
@@ -153,10 +154,10 @@ func detectWorldEvents(prev, cur *Snapshot) {
 		switch {
 		case (drop > 14 && pp.Speed > 18) || (pl.Vroll && !pp.Vroll) || (pl.Veng != nil && pp.Veng != nil && *pp.Veng-*pl.Veng > 300):
 			crashed = true
-			fireWorldEvent(cur, "player_big_crash", "pcrash", 15*time.Second, fmt.Sprintf("%s smashed %s at %.0f mph", dname, map[bool]string{true: "their vehicle", false: "the car with " + playerName() + " in it"}[driver == "player"], pp.Speed*2.237), pl.X, pl.Y, pl.Z, []string{firstNonEmpty(driver, "player")})
-		case drop > 7 && pp.Speed > 9 && (pl.Vcol || drop > 10):
+			fireWorldEvent(cur, "player_big_crash", "pcrash", 15*time.Second, fmt.Sprintf("%s smashed %s%s at %.0f mph", dname, map[bool]string{true: "their vehicle", false: "the car with " + playerName() + " in it"}[driver == "player"], crashInto(cur), pp.Speed*2.237), pl.X, pl.Y, pl.Z, []string{firstNonEmpty(driver, "player")})
+		case drop > 7 && pp.Speed > 9 && (playerCarTouched(cur) || drop > 10):
 			crashed = true
-			fireWorldEvent(cur, "player_crash", "pcrash", 15*time.Second, fmt.Sprintf("%s crashed %s into something at %.0f mph", dname, map[bool]string{true: "their vehicle", false: "the car"}[driver == "player"], pp.Speed*2.237), pl.X, pl.Y, pl.Z, []string{firstNonEmpty(driver, "player")})
+			fireWorldEvent(cur, "player_crash", "pcrash", 15*time.Second, fmt.Sprintf("%s crashed %s%s at %.0f mph", dname, map[bool]string{true: "their vehicle", false: "the car"}[driver == "player"], firstNonEmpty(crashInto(cur), " into something"), pp.Speed*2.237), pl.X, pl.Y, pl.Z, []string{firstNonEmpty(driver, "player")})
 		}
 		if crashed {
 			lastOwnCrash = time.Now() // (2.0.6) the other car in it is part of this crash, not a new one
@@ -185,15 +186,17 @@ func detectWorldEvents(prev, cur *Snapshot) {
 		// (2.1.49) only someone on foot who really went down or lost health: a passenger in a car (yours included:
 		// "you hit me with the car" from Camila riding with you) or someone the game flags without anything
 		// happening isn't hit by a car
-		if p.Hitv && !o.Hitv && !p.Wrp && !o.Wrp && !p.Veh && !o.Veh && !p.Inpv && !o.Inpv && (p.Ragdoll || (o.HP > 0 && p.HP < o.HP)) { // (2.0.89) not from a ViceNet teleport into a car
-			if pl.Veh && pp.Speed > 3 && dist(p.X, p.Y, p.Z, pl.X, pl.Y, pl.Z) < 8 {
-				fireWorldEvent(cur, "player_hit_ped", "phit-"+p.ID, time.Minute, fmt.Sprintf("%s hit %s with their vehicle", playerName(), who), p.X, p.Y, p.Z, []string{"player", p.ID})
+		// by the player's car, also a second time (the game's own mark never goes)
+		touched, first := playerCarHit(prev, cur, p)
+		if (p.Hitv && !o.Hitv && !lateVehMark(p.ID) || first) && !p.Wrp && !o.Wrp && !p.Veh && !o.Veh && !p.Inpv && !o.Inpv && (first || p.Ragdoll || (o.HP > 0 && p.HP < o.HP)) && (!touched || runOverNew(p.ID)) { // (2.0.89) not from a ViceNet teleport into a car
+			if playerRanOver(prev, cur, o, p) { // ranover.go: not another car close by
+				fireWorldEvent(cur, "player_hit_ped", "phit-"+p.ID, map[bool]time.Duration{true: 5 * time.Second, false: time.Minute}[touched], fmt.Sprintf("%s hit %s with their vehicle", playerName(), who), p.X, p.Y, p.Z, []string{"player", p.ID})
 				noteOrdeal(p.ID, "got hit by "+playerName()+"'s car") // (2.1.91)
 				go accidentReact(p.ID, fmt.Sprintf("%s hit %s with their vehicle", playerName(), who), true)
 			} else {
-				fireWorldEvent(cur, "ped_hit_by_car", "hit-"+p.ID, time.Minute, who+" got hit by a car", p.X, p.Y, p.Z, []string{p.ID})
+				fireWorldEvent(cur, "ped_hit_by_car", "hit-"+p.ID, time.Minute, who+" "+hitByCar(cur, p), p.X, p.Y, p.Z, []string{p.ID})
 				noteOrdeal(p.ID, "got hit by a car") // (2.1.91)
-				go accidentReact(p.ID, who+" got hit by a car", false)
+				go accidentReact(p.ID, who+" "+hitByCar(cur, p), false)
 			}
 		}
 		if p.Inpv {

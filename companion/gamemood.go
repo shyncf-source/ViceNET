@@ -29,7 +29,11 @@ type gameMoodState struct {
 	lastEmit  string
 	// (sticky flags from the game: only the moment they turn on counts) and the health they had
 	hitvAt, vcAt, hurtAt time.Time
+	movedAt              time.Time // when the car they're in last drove: carhits.go
 	prevHitv, prevVc     bool
+	hitN                 int64 // the last hit of the player's car they know of, and how it's told: carhits.go
+	vcWhy, hitvWhy       string
+	vcPerson, vcSmall    bool
 	prevWat              bool
 	watAt                time.Time
 	face                 string // (2.2.1) the facial mood on them now
@@ -37,6 +41,9 @@ type gameMoodState struct {
 	hurtByYou            bool
 	fleeSeen, fleeing    bool      // (2.2.4) the game's flee flag, as last seen
 	fleeAt               time.Time // when it last changed
+	frightAt             time.Time // the last moment they were frightened, and of what: aftershock.go
+	fright, frightWhy    string
+	frightRide           bool
 }
 
 var lastPlayerShot, lastAnyShot time.Time // (2.1.96) when the player / anyone near last fired
@@ -70,7 +77,7 @@ func talkRequestedWithin(id string, d time.Duration) bool {
 // readGameMood: their mood from what's happening to them right now ("" = nothing out of the ordinary).
 func readGameMood(s *Snapshot, p Ped, st *gameMoodState, shots [][2]float64, downNear map[string]string) (string, string) {
 	now := time.Now()
-	hitv, vc, hurt := now.Sub(st.hitvAt) < 4*time.Second, now.Sub(st.vcAt) < 4*time.Second, now.Sub(st.hurtAt) < 5*time.Second
+	hitv, vc, hurt := now.Sub(st.hitvAt) < 4*time.Second, now.Sub(st.vcAt) < carHitFresh, now.Sub(st.hurtAt) < 5*time.Second
 	pn := playerName()
 	aimed := s.Player.Aim == p.ID && s.Player.Armed
 	switch {
@@ -84,8 +91,8 @@ func readGameMood(s *Snapshot, p Ped, st *gameMoodState, shots [][2]float64, dow
 		return "panicked", "your car is on fire"
 	case jackedNow(s, p.ID) != "":
 		return "shocked", jackedNow(s, p.ID)
-	case hitv:
-		return "shocked", "a car just hit you"
+	case hitv && !p.Veh: // in a car it was the car that was hit
+		return "shocked", firstNonEmpty(st.hitvWhy, "a car just hit you")
 	case p.Vr:
 		return "shocked", "your car just rolled over"
 	case p.Flee:
@@ -120,7 +127,13 @@ func readGameMood(s *Snapshot, p Ped, st *gameMoodState, shots [][2]float64, dow
 		return "alarmed", "something threatening is going on around you"
 	}
 	if vc && p.Veh {
-		return "shaken", "your car just hit something"
+		if st.vcPerson {
+			return "shocked", st.vcWhy
+		}
+		if st.vcSmall {
+			return "jolted", st.vcWhy
+		}
+		return "shaken", firstNonEmpty(st.vcWhy, "your car just hit something")
 	}
 	return readStateMood(s, p, st)
 }
@@ -138,12 +151,16 @@ func readStateMood(s *Snapshot, p Ped, st *gameMoodState) (string, string) {
 	switch {
 	case p.Cow:
 		return "terrified", "you're cowering, scared out of your mind"
+	case p.Inpv && s.Player.Vroll && p.Drv: // their own doing
+		return "terrified", "your car just rolled over"
 	case p.Inpv && s.Player.Vroll:
-		return "terrified", pn + " just rolled the car with you in it"
-	case p.Inpv && s.Player.Vcol && s.Player.Speed > 8:
+		return "terrified", rideDriver(s) + " just rolled the car with you in it"
+	case p.Inpv && !carHitsKnown(s) && s.Player.Vcol && s.Player.Speed > 8: // known: told above, with what it was
 		return "shaken", pn + " just crashed the car with you in it"
-	case p.Inpv && s.Player.Speed > 38:
-		return "scared", fmt.Sprintf("%s is driving way too fast (%.0f mph) with you in the car", pn, s.Player.Speed*2.237)
+	case p.Inpv && !p.Drv && s.Player.Speed > 38 && likesSpeed(npcSnapshot(p.ID), s.Player.Speed): // ridetraits.go
+		return "excited", fmt.Sprintf("%s is driving really fast (%.0f mph) with you in the car", rideDriver(s), s.Player.Speed*2.237)
+	case p.Inpv && !p.Drv && s.Player.Speed > 38: // not the one at the wheel: "reckless" below
+		return "scared", fmt.Sprintf("%s is driving way too fast (%.0f mph) with you in the car", rideDriver(s), s.Player.Speed*2.237)
 	case p.Mv == "underwater":
 		return "panicked", "you're underwater"
 	case p.Mv == "fall":
@@ -200,7 +217,8 @@ func readStateMood(s *Snapshot, p Ped, st *gameMoodState) (string, string) {
 // quietMoods (2.2.1): states that last (what they're doing, how they feel about you): they set the mood and
 // their prompt, but the voice keeps its own tone and their own mood from talking isn't overridden.
 var quietMoods = map[string]bool{"impatient": true, "excited": true, "reckless": true, "hurried": true, "distracted": true,
-	"tipsy": true, "relaxed": true, "busy": true, "desperate": true, "tense": true, "hostile": true, "wary": true, "friendly": true}
+	"tipsy": true, "relaxed": true, "busy": true, "desperate": true, "tense": true, "hostile": true, "wary": true, "friendly": true,
+	"jolted": true} // a small bump in the car: carhits.go
 
 // gameFaceMood (2.2.1): the face for the mood (the game's facial moods, by name).
 var gameFaceMood = map[string]string{"threatened": "mood_stressed_1", "terrified": "mood_stressed_1", "in pain": "mood_injured_1",
@@ -322,15 +340,21 @@ func gameMoodTick() {
 		gmoodMu.Lock()
 		st := gmoods[p.ID]
 		if st == nil {
-			st = &gameMoodState{lastHP: p.HP, prevHitv: p.Hitv, prevVc: p.Vc}
+			st = &gameMoodState{lastHP: p.HP, prevHitv: p.Hitv, prevVc: p.Vc, hitN: lastCarHit(s)}
 			gmoods[p.ID] = st
 		}
 		if p.Hitv && !st.prevHitv {
-			st.hitvAt = now
+			if st.hitvAt = now; !carHitRecent(s, p.ID) {
+				st.hitvWhy = "" // some other car
+			}
 		}
-		if p.Vc && !st.prevVc {
-			st.vcAt = now
+		if p.Veh && p.Vs >= carDriving {
+			st.movedAt = now
 		}
+		if p.Vc && !st.prevVc && !(p.Inpv && carHitsKnown(s)) && carHitFelt(p.Vs, st.movedAt, now) { // not a touch on a parked car
+			st.vcAt, st.vcWhy, st.vcPerson, st.vcSmall = now, "", false, false
+		}
+		st.noteCarHits(s, p, now)
 		freshHurt := false
 		if p.HP > 0 && st.lastHP > 0 && p.HP < st.lastHP-5 && !p.Wrp {
 			// (2.1.96) the first hit on someone who wasn't hurt already and isn't fighting you: a line right away
@@ -357,6 +381,9 @@ func gameMoodTick() {
 		}
 		st.prevHitv, st.prevVc, st.lastHP = p.Hitv, p.Vc, p.HP
 		mood, why := readGameMood(s, p, st, shots, downNear)
+		if st.noteFright(p, mood, why, now); brightMoods[mood] && !st.frightAt.IsZero() && now.Sub(st.frightAt) < shakenFor {
+			mood, why = "", "" // not cheerful yet
+		}
 		changed := false
 		if mood != "" {
 			st.calmSince = time.Time{}
@@ -400,7 +427,7 @@ func gameMoodTick() {
 		}
 		gmoodMu.Unlock()
 		if freshHurt && rnd.Float64() < 0.85 {
-			go hurtShout(s, p, st.hurtByYou)
+			go hurtShout(s, p, st.hurtByYou, now.Sub(st.hitvAt) < 3*time.Second)
 		}
 		if changed && C().GameMoodFaces {
 			face := gameFaceMood[mood]
@@ -416,7 +443,12 @@ func gameMoodTick() {
 		}
 		if changed {
 			if k := npcKeyFor(p.ID); k != "" {
-				withNPC(k, func(x *NPC) { x.Mood, x.GameMood, x.GameMoodWhy = mood, mood, why })
+				withNPC(k, func(x *NPC) {
+					x.GameMood, x.GameMoodWhy = mood, why
+					if mood != "jolted" { // a small bump leaves them in the mood they were in
+						x.Mood = mood
+					}
+				})
 			}
 			docWrite("mood", fmt.Sprintf("%s: %s (%s)", npcName(p.ID), mood, why))
 		}
@@ -437,17 +469,19 @@ func gameMoodTick() {
 // at once: the quick combat model, one short line about the pain, the shock, begging. How they got hurt, from what
 // the game shows that moment: shot (you or someone near fired just now), hit by a car, else punched or beaten.
 // Where the hit landed isn't something ViceNet reads from the game: the line names a body part of their choosing.
-func hurtShout(s *Snapshot, p Ped, byYou bool) {
+func hurtShout(s *Snapshot, p Ped, byYou, carNow bool) {
 	how := "hit, hard (a punch or a blow)"
 	switch {
 	case jackedNow(s, p.ID) != "":
 		how = "dragged out of your own car (" + jackedNow(s, p.ID) + ")"
-	case p.Hitv:
-		how = "hit by a car"
+	case carNow || hitByRide(s, p) != "": // not p.Hitv: the game never clears it
+		how = "hit by " + firstNonEmpty(hitByRide(s, p), "a car")
 	case time.Since(lastPlayerShot) < 1500*time.Millisecond && byYou:
 		how = "SHOT, by " + playerName()
 	case time.Since(lastAnyShot) < 1500*time.Millisecond:
 		how = "SHOT"
+	case p.Hitv && !byYou && carMovingBy(s, p): // run over a second time: the mark doesn't tell
+		how = "hit by a car"
 	case byYou:
 		how = "hit by " + playerName() + " (a punch or a blow)"
 	}
@@ -520,6 +554,9 @@ func gameMoodNote(id string) []string {
 	m, why := gameMoodOf(id)
 	if m == "" {
 		return nil
+	}
+	if m == "jolted" {
+		return []string{fmt.Sprintf("A small bump a moment ago: %s. Nothing worse than that: nobody is hurt and you're not scared. You're in the same mood as before it.", why)}
 	}
 	if quietMoods[m] {
 		return []string{fmt.Sprintf("Right now you're %s (%s): let it color what you say.", m, why)}
@@ -608,7 +645,7 @@ func fearNote(id string) []string {
 
 // afraidSkip: a reaction or chat that isn't about danger, for someone who's scared: skipped.
 func afraidSkip(id, what string) bool {
-	if _, ok := afraidState(id); !ok {
+	if _, ok := afraidState(id); !ok && !stillShaken(id) { // nor right after it
 		return false
 	}
 	if dangerTextRe.MatchString(what) {
