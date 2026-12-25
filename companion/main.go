@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-const version = "2.2.37"
+const version = "2.2.38"
 
 var (
 	baseDir string // ...\mods\ViceNet
@@ -95,7 +95,7 @@ func main() {
 	go offersLoop()
 	go staffSandboxLoop()
 	go sxLoadLoop()
-	go runDynamicBios()
+	// (2.2.38) dynamic bios retired: a bio is written once (or when you ask); diaries carry how people change
 	go runEncounters()
 	go runDiaries()
 	go runVoiceSamples()

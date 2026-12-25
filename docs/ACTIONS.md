@@ -128,11 +128,19 @@ on or off and its YAML edited on the dashboard's **Actions** page (`actions\*.ya
 | `ClearWantedLevel` | As a cop: let the player go and call off the chase, because they talked you out of it, bribed you or convinced you it was a misunderstanding. *In game:* CLEAR_PLAYER_WANTED_LEVEL. | none | `is_police == true; get_wanted_level() > 0` | yes |
 | `RaiseWantedLevel` | As a cop: the player is irritating you, resisting, lying or committed a crime: call it in and make them wanted (or more wanted). *In game:* VI_RAISE_PLAYER_WANTED_LEVEL. | {"stars": "1-5 (optional)"} | `is_police == true; is_follower == false` | yes |
 
+### Quests
+
+| Action | What it does | Parameters | Rules | On by default |
+|---|---|---|---|---|
+| `AcceptAssistanceQuest` | {{ player.name }} just said YES to the help you asked him for in person: it's on. *In game:* the job you asked for starts. | none | `assistance_ask_open == true` | yes |
+| `DeclineAssistanceQuest` | {{ player.name }} just said NO to the help you asked him for in person. *In game:* your ask is dropped. | none | `assistance_ask_open == true` | yes |
+| `RequestAssistance` | You ask {{ player.name }} for help with something of yours, face to face (a problem, a favor, a job you can't do alone). Only when it fits what you're talking about and who you are to him; the details of what you need follow in your next line. *In game:* a job of yours is written up and you ask him for it; it waits on his answer. | none | `can_ask_player_for_help == true` | yes |
+
 ### Rides
 
 | Action | What it does | Parameters | Rules | On by default |
 |---|---|---|---|---|
-| `ChangeDestination` | Riding with the player while THEY drive: put the place on their map/GPS ("put it in the GPS", "put the destination in", "where is it?", "give me directions", or they agreed to take you there). They keep driving; you just set where to. *In game:* the player's map waypoint is set to that place. | {"place": "where to go instead: a business, landmark, street or district"} | `in_player_vehicle == true` | yes |
+| `ChangeDestination` | Put a place on the player's map/GPS as their waypoint (riding with them, or with them on foot) ("put it in the GPS", "put the destination in", "where is it?", "give me directions", or they agreed to take you there). They keep driving; you just set where to. *In game:* the player's map waypoint is set to that place. | {"place": "where to go instead: a business, landmark, street or district"} | `in_player_vehicle == true \| is_follower == true \| distance_to_player < 12; is_in_combat == false` | yes |
 | `SetRideDestination` | You're driving and the player is your passenger: set (or change) where you're driving the two of you, and go there. *In game:* your ride's destination is set and you drive there (TASK_VEHICLE_DRIVE_TO_COORD). | {"place": "where you're driving: a business, landmark, street or district (what the passenger asked for, or where you're headed)"} | `is_in_vehicle == true; in_player_vehicle == true; player_in_vehicle() == true` | yes |
 | `StepOutOfCar` | Get out of the car and stand next to it (fed up with waiting, need air, a smoke, a call), while staying with whoever you're with: you don't leave, you just wait outside and get back in when they're ready to go. *In game:* applies ViceNet_StepOutPackage: leaves the car and waits beside it; still with the player (gets back in when the player drives off, gets out, or asks). | {"minutes": "how long you'll stand outside at most (1-10, default 5)"} | `in_player_vehicle == true; player_in_vehicle == true; is_in_combat == false` | yes |
 

@@ -69,8 +69,8 @@ var feedRoles = map[string][]string{
 	"emote":     {"meta"},
 	"looks":     {"vision"},
 	"omnisight": {"vision"},
-	"intel":     {"default", "meta", "gamemaster_evaluation"},
-	"quest":     {"default", "meta"},
+	"intel":     {"IntelEngine", "default", "meta", "gamemaster_evaluation"},
+	"quest":     {"IntelEngine", "default", "meta"},
 }
 
 // callNames: the people a call was made for ("Leonel Lopez (quick bio)" -> Leonel Lopez; "A & B" -> A, B).
@@ -168,6 +168,8 @@ func jobLabel(role, kind string) string {
 		return "Diary"
 	case "UniversalTranslator":
 		return "Speech style"
+	case "IntelEngine":
+		return "IntelEngine"
 	case "narration":
 		return "Narration"
 	case "tts":

@@ -50,6 +50,7 @@ type scenPoint struct {
 	LastOK    time.Time `json:"last_success,omitempty"`
 	Fails     int       `json:"failures"`
 	FirstSeen time.Time `json:"first_seen"`
+	Archived  bool      `json:"archived,omitempty"` // (2.2.38) set aside on the dashboard: never used, never re-learned
 }
 
 type wpBoundary struct {
@@ -315,7 +316,7 @@ func wpRolePoint(work, id, profile string, x, y float64) *scenPoint {
 	var best *scenPoint
 	bd := 1e9
 	for _, pt := range wpPoints {
-		if pt.Work != work || pt.Occupant != "" || pt.Reserved != "" || pt.Fails >= 3 {
+		if pt.Work != work || pt.Occupant != "" || pt.Reserved != "" || pt.Fails >= 3 || pt.Archived {
 			continue
 		}
 		name := emoteName(pt.Scen)
@@ -348,7 +349,7 @@ func wpFreePoint(work, id string, x, y float64) *scenPoint {
 	var best *scenPoint
 	bd := 1e9
 	for _, pt := range wpPoints {
-		if pt.Work != work || pt.Occupant != "" || pt.Reserved != "" || pt.Fails >= 3 {
+		if pt.Work != work || pt.Occupant != "" || pt.Reserved != "" || pt.Fails >= 3 || pt.Archived {
 			continue
 		}
 		d := math.Hypot(pt.X-x, pt.Y-y) + rand.Float64()*10
@@ -542,6 +543,38 @@ func webWorkplace(mux *http.ServeMux) {
 		lg := append([]string(nil), wpLog...)
 		wplMu.Unlock()
 		writeJSON(w, map[string]any{"scenario_points": pts, "boundaries": b, "log": lg, "profiles": occupationScenarios})
+	})
+	// (2.2.38) a spot: removed (it can be learned again when someone uses it), archived (never used or learned
+	// again), restored (back in use, failures cleared)
+	mux.HandleFunc("POST /api/v1/workplace/spot", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			ID string `json:"id"`
+			Do string `json:"do"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.ID == "" {
+			fail(w, 400, "id and do (remove, archive, restore)")
+			return
+		}
+		wplMu.Lock()
+		defer wplMu.Unlock()
+		pt := wpPoints[in.ID]
+		if pt == nil {
+			fail(w, 404, "no such spot")
+			return
+		}
+		switch in.Do {
+		case "remove":
+			delete(wpPoints, in.ID)
+		case "archive":
+			pt.Archived, pt.Reserved = true, ""
+		case "restore":
+			pt.Archived, pt.Fails = false, 0
+		default:
+			fail(w, 400, "do is remove, archive or restore")
+			return
+		}
+		wpLog = append(wpLog, time.Now().Format("15:04:05")+" spot "+in.ID+": "+in.Do)
+		writeJSON(w, map[string]any{"ok": true})
 	})
 	// a workplace's activity radius
 	mux.HandleFunc("POST /api/v1/workplace/boundary", func(w http.ResponseWriter, r *http.Request) {

@@ -136,7 +136,7 @@ func intelQuestShaped(giverKey string, sh *intelShape) (string, error) {
 	msgs := []Msg{{Role: "user", Content: prompt}}
 	var lastErr error
 	for try := 0; try < 3; try++ {
-		out, err := chat("default", withLang(msgs), "IntelEngine")
+		out, err := chat(intelRole(), withLang(msgs), "IntelEngine")
 		if err != nil {
 			return "", err
 		}
@@ -163,7 +163,11 @@ func intelQuestShaped(giverKey string, sh *intelShape) (string, error) {
 			}
 			c, err = createQuest(q, "intelengine")
 			if err == nil {
-				c, err = offerQuest(c.ID, offer)
+				if sh != nil && sh.InPerson { // (2.2.38) said face to face, answered in conversation
+					c, err = offerQuestInPerson(c.ID, offer)
+				} else {
+					c, err = offerQuest(c.ID, offer)
+				}
 				if err != nil {
 					_, _ = cancelQuest(c.ID, "couldn't be offered")
 					dropMissionPeople(q.NewPeople)

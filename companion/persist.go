@@ -560,9 +560,18 @@ func enrichPersona(key string) {
 		}
 	})
 	extra := fmt.Sprintf("Name: %s. Born %s (age %d). Appearance: %s", name, dob.Format("January 2, 2006"), age, appearanceText(ap))
-	b, err := generateBio(key, extra)
-	if err != nil || b == nil {
-		b = &Bio{Source: "persist", Generated: time.Now()}
+	// (2.2.38) becoming persistent never rewrites who they are: a bio they already have is kept (only the name,
+	// birth date and looks fill in); one is written only if they had none
+	var b *Bio
+	if cur := npcSnapshot(key); cur.Bio != nil {
+		bb := *cur.Bio
+		b = &bb
+	} else {
+		var err error
+		b, err = generateBio(key, extra)
+		if err != nil || b == nil {
+			b = &Bio{Source: "persist", Generated: time.Now()}
+		}
 	}
 	b.FullName, b.DateOfBirth, b.Looks, b.Tattoos, b.Clothing = name, dob.Format("2006-01-02"), ap.Description, ap.Tattoos, ap.Clothing
 	withNPC(key, func(x *NPC) { x.Bio = b })

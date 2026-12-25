@@ -530,6 +530,9 @@ func decideQuest(id, decision, messageID string) (Quest, error) {
 
 // replyToOffer: your answer goes in the thread as a normal text, and they answer it the normal way.
 func replyToOffer(q Quest, text string) {
+	if strings.Contains(q.Source, ":inperson") { // (2.2.38) answered face to face: nothing goes in the phone
+		return
+	}
 	if err := playerTexts(q.GiverKey, text, "quest", false); err != nil {
 		logf("quests: your answer to %s couldn't be sent: %v", q.GiverName, err)
 	}
@@ -733,6 +736,9 @@ func announceQuest(a questAnnounce) {
 	case "quest_completed":
 		questNotice(q, "Mission Completed", q.Title)
 		addMemory(q.GiverKey, fmt.Sprintf("%s did the job you asked for: %s.", playerName(), q.Title))
+		if !encounterQuest(q) {
+			inPersonReward(q) // (2.2.38) once per job, in the relationship ledger
+		}
 		if q.Rewards.Affinity != 0 && C().QuestRelationshipConsequences {
 			bumpRelation(q.GiverKey, "player", 1, float64(q.Rewards.Affinity), "did the job they asked: "+q.Title)
 		}

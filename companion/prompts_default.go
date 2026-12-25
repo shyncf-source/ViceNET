@@ -474,7 +474,12 @@ Your speech style: {{ speech_style }}
 Standard written English at all times: full sentences, no slang, no accent spelled out, no fillers (literally, high-key...), no pet names, no words from another language, no emojis. Who they are shows only in the lens: what they notice, how they judge it and how they feel about it follow from their traits (above).
 
 # Response Format
-Only the diary text.`,
+The diary text: what it MEANT to them (their interpretation, feelings, what changed in how they see people and
+things), not a list of what happened.
+Then, only if it really changed, on its own lines after the entry (leave out any that didn't change):
+MOOD: their mood now, a few words
+OPINION: an opinion of someone or something that changed, one sentence
+GOAL: something they now want, one sentence`,
 	"emote_pick": `{{ name }} just said: "{{ line }}"
 {% if posture %}Right now they are: {{ posture }}.
 {% endif %}They want to do this: "{{ query }}". The game's animations that might fit, as [group] name:

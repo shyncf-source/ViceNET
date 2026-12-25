@@ -557,6 +557,19 @@ POST /api/v1/quests
 | `standing_close` event | event bus | Short-lived. Data: `distance`, `threat` (1-5, also the importance). Actors: who's standing close, then the person. |
 | `SetPace` action | removed | The pace is set with `/pace` or the menus. |
 
+## What 2.2.38 added
+
+- `GET /api/v1/context/reports` now has `role_failures` (failed calls of roles with retries/JSON output: time, role, provider, model, who, why) and `by_role` (calls, tokens, cost per role). Each report's `retrieval` explains the action shortlist: the utterance, concepts, open request, follow-up flag, references, and each action's scores (required, selected or excluded, with reasons).
+- Roles (`GET/POST /api/roles`): `reasoning_effort` (low, medium, high or empty), `json_output` (bool) and `retries` (0-3) per role. There's a new role, `IntelEngine`.
+- `POST /api/fw/outfits/{id}` takes `persist` (`permanent` by default, `temporary` or `uniform`). The answer has `result` (the verified outfit result: status, applied, rejected, removed, actual, note) for wear and change, and `persist` (a message, for uniform).
+- `POST /api/v1/employees/bulk` `{keys:[...], do:"fire"|"fix_outfit"|"outfit_none"}`.
+- `GET /api/fw/employees`: each employee has `uniform` `{state, why, at, tries}`. Roles have `male_pieces` / `female_pieces`. `POST /api/fw/roles` `do:"clear_outfit_male"|"clear_outfit_female"`.
+- `POST /api/v1/workplace/spot` `{id, do:"remove"|"archive"|"restore"}`. Spots have `archived`.
+- `GET /api/v1/navigation/tasks`: independent NPCs' supervised trips (state, attempts, why, log). Companions never appear.
+- New actions: `RequestAssistance`, `AcceptAssistanceQuest`, `DeclineAssistanceQuest`. New decorators: `can_ask_player_for_help`, `assistance_ask_open`.
+- Settings: `quest_in_person`, `quest_in_person_cooldown_min`.
+- NPC records: `diary_upto`, `personal_clothes`, `last_good_clothes`, `outfit_revs`.
+
 ## What 2.2.37 added
 
 - The dialogue context compiler: each dialogue line's prompt is built for what it needs (profiles simple, ambient, standard, task, complex, each with a token budget), with only the relevant actions in a compact form. Settings: `ctx_optimize` (off = the old prompts), `ctx_budget_simple` / `_ambient` / `_default` / `_task` / `_complex`, `ctx_dynamic_actions`, `ctx_max_actions`, `ctx_max_memories`, `ctx_max_exchanges`, `ctx_knowledge`, `ctx_conditional_vehicles`, `ctx_conditional_env`, `ctx_debug`.

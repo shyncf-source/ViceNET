@@ -39,6 +39,12 @@ type Role struct {
 	Models    []ModelParam `json:"models"`
 	MaxTokens int          `json:"max_tokens"`
 	TimeoutS  int          `json:"timeout_s"`
+	// (2.2.38) optional, per role: how hard a reasoning model thinks (low / medium / high; empty = the
+	// provider's default), whether replies must be JSON (structured output where the provider supports it), and
+	// how many times a failed call is tried again
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	JSONOutput      bool   `json:"json_output,omitempty"`
+	Retries         int    `json:"retries,omitempty"`
 	// v1.0 fields, read once for migration
 	Model       string  `json:"model,omitempty"`
 	Temperature float64 `json:"temperature,omitempty"`
@@ -189,8 +195,10 @@ type Config struct {
 	QuestNotifications            bool             `json:"quest_notifications_enabled"`
 	QuestAllowMultipleActive      bool             `json:"quest_allow_multiple_active"`
 	QuestDebug                    bool             `json:"quest_debug_enabled"`
-	QuestIntel                    bool             `json:"quest_intel_enabled"`    // (2.2.7) IntelEngine writes jobs your contacts offer you
-	QuestIntelMinutes             int              `json:"quest_intel_minutes"`    // (2.2.7) real minutes between IntelEngine's job offers (at least)
+	QuestIntel                    bool             `json:"quest_intel_enabled"` // (2.2.7) IntelEngine writes jobs your contacts offer you
+	QuestIntelMinutes             int              `json:"quest_intel_minutes"` // (2.2.7) real minutes between IntelEngine's job offers (at least)
+	QuestInPerson                 bool             `json:"quest_in_person"`     // (2.2.38) people you know ask you for help face to face
+	QuestInPersonCooldownMin      int              `json:"quest_in_person_cooldown_min"`
 	MeetupIcon                    string           `json:"meetup_icon"`            // location | objective | dot
 	CompanionIcon                 string           `json:"companion_icon"`         // location | objective | dot
 	CompanionIconColour           string           `json:"companion_icon_colour"`  // friendly | yellow | blue | green | none
@@ -577,6 +585,8 @@ func defaultConfig() *Config {
 		QuestAllowMultipleActive:      true,
 		QuestIntel:                    true, // (2.2.7)
 		QuestIntelMinutes:             40,   // (2.2.7)
+		QuestInPerson:                 true, // (2.2.38)
+		QuestInPersonCooldownMin:      45,
 		MeetupIcon:                    "location",
 		CompanionIcon:                 "location",
 		CompanionIconColour:           "friendly",
