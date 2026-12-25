@@ -1764,11 +1764,12 @@ func nextSpeakerT(lastSpeaker, lastTarget, line string, chain int, turn *SpeechT
 
 // ---------------------------------------------------------------- narration and reactions
 
-func narrate(e Event) {
+// narrate: one line about e. facts: what is known of it besides its text (narratorfacts.go).
+func narrate(e Event, facts string) {
 	s := currentWorld()
 	scene, _ := sceneDescription()
 	line, err := chatL("default", []Msg{{Role: "user", Content: renderPrompt("narration.tmpl", map[string]any{
-		"Setting": renderPrompt("setting.tmpl", nil), "World": worldContext(s), "Scene": scene, "Event": e.Text, "Events": eventLines(recentEvents("", 5)),
+		"Setting": renderPrompt("setting.tmpl", nil), "World": worldContext(s), "Scene": scene, "Event": e.Text + facts, "Events": eventLines(recentEvents("", 5)),
 	})}}, "Narrator")
 	if err != nil || strings.TrimSpace(line) == "" {
 		return

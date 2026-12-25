@@ -646,6 +646,12 @@ var lastNarration time.Time
 
 func onBigEvent(e Event) {
 	c := C()
+	facts, tell := "", c.Narration
+	if tell { // a car's touch isn't told, and doesn't use up the narrator's turn
+		if facts, tell = impactNote(e); !tell && !c.WitnessReactions {
+			return
+		}
+	}
 	narrMu.Lock()
 	if time.Since(lastNarration) < 25*time.Second {
 		narrMu.Unlock()
@@ -653,8 +659,8 @@ func onBigEvent(e Event) {
 	}
 	lastNarration = time.Now()
 	narrMu.Unlock()
-	if c.Narration {
-		narrate(e)
+	if tell {
+		narrate(e, facts)
 	}
 	if c.WitnessReactions {
 		requestSpeak(P3Reaction, "", e.Text, 0, func(t *SpeechTurn) { witnessReact(e) })

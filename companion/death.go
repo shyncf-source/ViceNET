@@ -60,7 +60,7 @@ func onPedDied(id string, byPlayer bool, x, y, z float64) {
 		rememberDeath(other, n.Name, strings.TrimPrefix(how, "was ")) // (2.1.40) on their record for good
 	}
 	// direct narration, always
-	go narrate(Event{Text: text, Kind: "npc_death", Time: time.Now(), Importance: 5})
+	go narrate(Event{Text: text, Kind: "npc_death", Time: time.Now(), Importance: 5}, "")
 	// the people around react
 	go func() {
 		time.Sleep(1500 * time.Millisecond)
