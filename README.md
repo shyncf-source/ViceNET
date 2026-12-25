@@ -1,5 +1,4 @@
 ![Cover Image](assets/cover.png)
-# ViceNet
 [![Version](https://img.shields.io/github/v/release/trevaun23/ViceNET?style=for-the-badge&label=Version&color=0078D4)](https://github.com/trevaun23/ViceNET/releases/latest)
 [![Total Downloads](https://img.shields.io/github/downloads/trevaun23/ViceNET/total?style=for-the-badge&label=Downloads&color=brightgreen)](https://github.com/trevaun23/ViceNET/releases)
 [![Join Community](https://img.shields.io/badge/Fluxer-Join%20Community-8557D3?style=for-the-badge)](https://fluxer.gg/3O0Ld3NX)
