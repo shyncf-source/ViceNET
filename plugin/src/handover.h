@@ -145,16 +145,18 @@ bool gunMoving(const Entity& p) {
 // their own copy at once; the companion program puts its parts on, from its record. Only when it left them outside any hand-over and
 // he had one more of it within LENT_MS. A gun given back, dropped or lost otherwise stays gone.
 // (That the trunk moves the very gun is what was seen from outside, not read in the game's code.)
+// His inventory counts what lies in the trunk too, so taking it out changes nothing in that number. What changes is whether
+// he has it on him; so that is added to the count.
 constexpr uint64_t LENT_MS = 3000;
 struct LentGun { Entity p; uint32_t gun; int his; uint64_t next, goneAt, moreAt; } g_lent[16];  // his: how many he had while they had theirs
-int hisGuns(uint32_t h) {  // -1: can't tell
+int hisGuns(uint32_t h) {  // how many his inventory counts, one more with it on him; -1: can't tell
     gunparts::Guns g{};
     __try {
         uint64_t inv = gunparts::g_off ? 0 : gunparts::inventoryOf(PLAYER::PLAYER_PED_ID());
         if (!inv) return -1;
         gunparts::allGuns(inv, h, g);
     } __except (1) { gunparts::g_off = true; return -1; }
-    return g.n;
+    return g.n + (handOwns(PLAYER::PLAYER_PED_ID(), h) ? 1 : 0);
 }
 void lentNote(const Entity& p, uint32_t gun, bool given) {  // they were given it / it left them by a hand-over
     LentGun* s = nullptr;
@@ -208,6 +210,7 @@ void handStart(const char* req, const Entity& npc, bool give, bool gun, const ch
     if (dist3(ENTITY::GET_ENTITY_COORDS(me, FALSE), ENTITY::GET_ENTITY_COORDS(npc, FALSE)) > HAND_NEAR_M) { handReply(false, "too far apart"); return; }
     if (gun) scpy(j.list, list ? list : "", sizeof j.list);
     for (auto& g : g_pendHolster) if (g.at && g.ped == npc) g.at = 0;  // ShowWeapon's putting away would undo it
+    putAwayStop(npc);
     uint32_t held = gun ? j.gun = handGun(j.giver) : 0;
     if (gun && (!handInList(held, list) || handOwns(j.recv, held))) {
         j.gun = handGunOf(j.giver, list);
