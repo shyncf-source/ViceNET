@@ -192,6 +192,7 @@ names = {n["id"]: n["name"] for n in api("/api/npcs")["nearby"]}
 first_a = names[A].split()[0]
 print("people:", names)
 
+api("/api/settings", {"ctx_debug": True})  # (2.2.37) keep the old layout next to the compiled one
 # 1. F4 -> text box with Auto target; type a line naming A; the Decisions LLM picks A.
 key(0x72)
 wait_for(lambda: any(t.startswith("To: whoever you address") for t in frame_text()), "chat bar opens at the bottom: no list, ViceNet decides")
@@ -210,9 +211,17 @@ print("emote:", el[0]["chosen"]["name"], "via", el[0]["method"])
 d = [x for x in seen["decisions"] if "target" in x["questions"]]
 # 1.8: the person you face close up answers without a decision call; otherwise the Decisions LLM picks
 assert not d or (d[0]["model"] == "typesafe/jev-1.13" and "player_line" in d[0]["state"]), d[:1]
-dial_prompt = [t for m, t in seen["chat"] if m == "mock-default" and "## Task" in t][0]
-for want in ["# Setting", "Vice City", "## Character", "## Right now", "## Your turn", "EMOTE: oneword", "ACTION: ActionName", "the stranger", "9:05 PM", "°F"]:
+dial_prompt = [t for m, t in seen["chat"] if m == "mock-default" and "# Rules" in t][0]
+# (2.2.37) the compact layout: the same facts, said once
+for want in ["# Setting", "Vice City", "# Who you are", "WORLD:", "## Your turn", "EMOTE: oneword", "ACTION: Name", "the stranger", "9:05 PM", "°F"]:
     assert want in dial_prompt, ("dialogue prompt lacks " + want)
+cx = api("/api/v1/context/reports")
+assert cx["reports"], "a context report per dialogue line"
+r0 = [r for r in cx["reports"] if r.get("legacy_tokens")]
+if r0:
+    est = sorted(r["estimated_tokens"] for r in r0)[len(r0)//2]; leg = sorted(r["legacy_tokens"] for r in r0)[len(r0)//2]
+    print("context tokens: compiled median %d vs old layout %d (%.0f%% less)" % (est, leg, 100 - 100.0*est/leg))
+    assert est < leg * 0.6, (est, leg)
 assert "Jason" not in dial_prompt, "1.15: a stranger doesn't know the player's name"
 wait_for(lambda: api("/api/character?key=" + A).get("bio"), "bio written by CharacterProfileGeneration")
 print("bio:", api("/api/character?key=" + A)["bio"]["summary"])
@@ -237,7 +246,7 @@ for ch in "officer please let me go": key(ord(ch.upper()), ord(ch))
 key(0x0D)
 wait_for(lambda: has("ACT\tclear_wanted"), "cop clears the wanted level")
 wait_for(lambda: noticed("wanted level cleared"), "notification: wanted cleared")
-cop_prompt = [t for m, t in seen["chat"] if "let me go" in t and "on-duty Vice City police officer" in t and "## Task" in t][0]
+cop_prompt = [t for m, t in seen["chat"] if "let me go" in t and "on-duty Vice City police officer" in t and "# Rules" in t][0]
 assert "ClearWantedLevel" in cop_prompt and "RaiseWantedLevel" in cop_prompt, ("cop actions offered", [ (m, t[t.find("## Actions Available"):t.find("## Actions Available")+900] if "## Actions Available" in t else t[-600:]) for m, t in seen["chat"] if "let me go" in t])
 print("police: wanted cleared")
 

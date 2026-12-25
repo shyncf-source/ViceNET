@@ -853,7 +853,27 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 			}
 		}
 	}
-	if embedded {
+	// (2.2.37) the context compiler: the compact, budgeted dynamic part and the relevant actions only
+	var ctxRep *ctxReport
+	if c.CtxOptimize && !legacyDialogueCustomized() {
+		ctxRep = compileDialogueContext(n, s, speaker, target, trigger, combat, selfTalk, data, acts)
+		data["Compact"] = true
+		if c.CtxDebug {
+			ctxRep.Prompt = msgsText(dialogueMessages(n, data))
+			legacy := map[string]any{}
+			for k, v := range data {
+				legacy[k] = v
+			}
+			legacy["Compact"] = false
+			if embedded {
+				legacy["Actions"], legacy["ActionNames"], legacy["EmbeddedActions"] = actionListText(acts, speaker), actionNames(acts), true
+			}
+			ctxRep.LegacyPrompt = msgsText(dialogueMessages(n, legacy))
+			ctxRep.LegacyTokens = estTokens(ctxRep.LegacyPrompt)
+		}
+		keepCtxReport(ctxRep)
+		pendingCtx.Store(n.Name, ctxRep)
+	} else if embedded {
 		data["Actions"] = actionListText(acts, speaker)
 		data["ActionNames"] = actionNames(acts)
 	}
@@ -1178,6 +1198,10 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 	}
 	if !embedded && c.ActionsEnabled && len(acts) > 0 {
 		action, params = selectAction(n, trigger, speech, acts)
+	}
+	// (2.2.37) committed to an action that wasn't on the shortlist: found among the rest of the eligible ones
+	if embedded && ctxRep != nil && (action == "" || strings.EqualFold(action, "NONE")) && len(ctxRep.excludedActs) > 0 && !combat {
+		action, params = actionFallback(n, trigger, speech, ctxRep.excludedActs)
 	}
 	// (2.1.28) you asked for their number and they said it out loud: that IS giving it (the AI often skipped the
 	// action and only spoke the digits). The number they said becomes theirs.
@@ -1797,6 +1821,9 @@ var (
 // (identity, profile, guidelines) [cache], the append-only conversation history [cache], then the dynamic
 // user message (scene, events, memories recalled, said since you last spoke, task).
 func dialogueMessages(n NPC, data map[string]any) []Msg {
+	if cp, _ := data["Compact"].(bool); cp { // (2.2.37) the compact layout: same cache order, budgeted content
+		return compactDialogueMessages(n, data)
+	}
 	if _, ok := data["voice_lines"]; !ok {
 		data["voice_lines"] = voiceLines(n, 6)
 	}

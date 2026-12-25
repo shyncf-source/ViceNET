@@ -29,7 +29,15 @@ type Decorator struct {
 	Value       any      `json:"value,omitempty"`
 	Template    string   `json:"template,omitempty"`
 	URL         string   `json:"url,omitempty"`
-	fn          jFunc
+	// (2.2.37) optional, for the dialogue context compiler: when this decorator's output goes into a line
+	IncludeInDialogue bool     `json:"includeInDialogue,omitempty"` // put its output in dialogue lines (called with the speaker)
+	Topics            []string `json:"topics,omitempty"`            // only when what's said is about one of these
+	NPCStates         []string `json:"npcStates,omitempty"`         // only in these states (companion, in_vehicle, combat, at_work...)
+	Priority          int      `json:"priority,omitempty"`
+	TokenBudget       int      `json:"tokenBudget,omitempty"` // trimmed (at a sentence boundary) to about this many tokens
+	Essential         bool     `json:"essential,omitempty"`   // never cut by the budget
+	Actions           []string `json:"actions,omitempty"`     // included whenever one of these actions is shortlisted
+	fn                jFunc
 }
 
 var (

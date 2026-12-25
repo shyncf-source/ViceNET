@@ -287,54 +287,69 @@ type Config struct {
 	TalkPackageIdleS            int                 `json:"talk_package_idle_s"` // removed after this many seconds without a line
 	CausalContext               bool                `json:"causal_context"`      // (2.2.28) a line's prompt has what they saw happen (15 min) and where their things came from
 	GMDevelopments              bool                `json:"gm_developments"`
-	SituationalAwareness        bool                `json:"situational_awareness"`            // (2.2.29) activity recognition, involvement, situation in prompts
-	RelProgression              bool                `json:"relationship_progression"`         // (2.2.29) trust, respect, loyalty and the reward ledger
-	RelRewards                  map[string]RelDelta `json:"relationship_rewards,omitempty"`   // (2.2.29) overrides of the reward table, by kind
-	NPCNeeds                    bool                `json:"npc_needs"`                        // (2.2.29) companions' hunger, boredom, stress... (deterministic)
-	ConversationOffers          bool                `json:"conversation_offers"`              // (2.2.29) invitations and favors asked and answered in conversation
-	ActivitySuggestCooldownMin  int                 `json:"activity_suggest_cooldown_min"`    // (2.2.29) minutes between a companion's suggestions
-	StaffSandbox                bool                `json:"staff_sandbox"`                    // (2.2.29) occupation-based staff activity at work
-	CompanionStealth            bool                `json:"companion_stealth"`                // (2.2.31) party stealth: whispering, fewer lines, crouch-follow
-	CarFollowSupervisor         bool                `json:"car_follow_supervisor"`            // (2.2.31) FollowInCar driven by ViceNet.asi's supervisor (off: the old 6 s orders)
-	CarFollowTask               string              `json:"car_follow_task"`                  // (2.2.31) coord (default) | follow | escort
-	CarFollowSupervisorOverflow bool                `json:"car_follow_supervisor_overflow"`   // (2.2.31) the overflow car on the supervisor too (off until proven)
-	StaffActivityWeights        map[string]float64  `json:"staff_activity_weights,omitempty"` // (2.2.28) GameMaster scenes start from what both people saw lately, not talked about yet
-	MemoryMaxRecall             int                 `json:"memory_max_recall"`
-	MemoryConcurrency           int                 `json:"memory_concurrency"`
-	MemMaxGapS                  int                 `json:"mem_max_gap_s"`     // a segment closes after this quiet time
-	MemMaxSegmentS              int                 `json:"mem_max_segment_s"` // ... or when it is this long
-	MemMinSegmentS              int                 `json:"mem_min_segment_s"` // shorter segments are dropped
-	MemMaxEvents                int                 `json:"mem_max_events"`    // ... or has this many events
-	MemMinEvents                int                 `json:"mem_min_events"`    // segments with fewer are dropped
-	MemDecayDays                float64             `json:"mem_decay_days"`
-	MemSimilarityThreshold      float64             `json:"mem_similarity_threshold"`
-	MemMinRelevance             float64             `json:"mem_min_relevance"`
-	MemWeights                  MemWeights          `json:"mem_weights"`
-	MemorySearchQuery           bool                `json:"memory_search_query"` // the meta role writes the memory search query
-	EmbeddingProvider           string              `json:"embedding_provider"`  // "local" or a provider id with /embeddings
-	EmbeddingModel              string              `json:"embedding_model"`
-	WhisperAutoStart            bool                `json:"whisper_auto_start"` // run the bundled whisper.cpp server with ViceNet
-	WhisperModel                string              `json:"whisper_model"`      // ggml model file name
-	WhisperPort                 int                 `json:"whisper_port"`
-	WhisperGPU                  bool                `json:"whisper_gpu"`     // download the CUDA build
-	VoiceCloning                bool                `json:"voice_cloning"`   // clone NPC voices from their reference WAVs (Inworld/ElevenLabs)
-	HarvestSamples              bool                `json:"harvest_samples"` // record vanilla NPC lines as reference WAVs
-	VoiceSampling               bool                `json:"voice_sampling"`
-	FeedY                       float64             `json:"feed_y"`          // where phone-style notifications start (0..1 of the screen)
-	KeyPhone                    int                 `json:"key_phone"`       // opens the ViceNet phone (Messages)
-	KeyGameMenu                 int                 `json:"key_game_menu"`   // 2.0.87: opens ViceNet's settings page in the game (its own key, not the Mods page's F10)
-	GMTexts                     bool                `json:"gm_texts"`        // the Game Master has contacts text you
-	GMTextMinutes               int                 `json:"gm_text_minutes"` // at most one Game Master text every N minutes
-	GameNotices                 bool                `json:"game_notices"`    // game-style help box and phone notifications      // ask NPCs to say a few of their own lines to clone their voice
-	GameVoiceFX                 bool                `json:"game_voice_fx"`   // AI voices treated to sound like the game's dialogue
-	InworldModel                string              `json:"inworld_model"`
-	GeminiTTSModel              string              `json:"gemini_tts_model"`     // 2.0.49: Gemini TTS model
-	GeminiTTSLang               string              `json:"gemini_tts_lang"`      // language code ("" = the model works it out)
-	GeminiTTSStyle              string              `json:"gemini_tts_style"`     // base spoken style for every line
-	GeminiMaleVoices            []string            `json:"gemini_male_voices"`   // the voices men are given (empty = all male voices)
-	GeminiFemaleVoices          []string            `json:"gemini_female_voices"` // the voices women are given
-	ElevenLabsModel             string              `json:"elevenlabs_model"`
-	APICallbacksOnly            bool                `json:"api_local_only"` // the ViceNet API only answers this PC (always true)
+	SituationalAwareness        bool                `json:"situational_awareness"`          // (2.2.29) activity recognition, involvement, situation in prompts
+	RelProgression              bool                `json:"relationship_progression"`       // (2.2.29) trust, respect, loyalty and the reward ledger
+	RelRewards                  map[string]RelDelta `json:"relationship_rewards,omitempty"` // (2.2.29) overrides of the reward table, by kind
+	NPCNeeds                    bool                `json:"npc_needs"`                      // (2.2.29) companions' hunger, boredom, stress... (deterministic)
+	ConversationOffers          bool                `json:"conversation_offers"`            // (2.2.29) invitations and favors asked and answered in conversation
+	ActivitySuggestCooldownMin  int                 `json:"activity_suggest_cooldown_min"`  // (2.2.29) minutes between a companion's suggestions
+	StaffSandbox                bool                `json:"staff_sandbox"`                  // (2.2.29) occupation-based staff activity at work
+	CompanionStealth            bool                `json:"companion_stealth"`              // (2.2.31) party stealth: whispering, fewer lines, crouch-follow
+	CarFollowSupervisor         bool                `json:"car_follow_supervisor"`          // (2.2.31) FollowInCar driven by ViceNet.asi's supervisor (off: the old 6 s orders)
+	CarFollowTask               string              `json:"car_follow_task"`                // (2.2.31) coord (default) | follow | escort
+	CarFollowSupervisorOverflow bool                `json:"car_follow_supervisor_overflow"` // (2.2.31) the overflow car on the supervisor too (off until proven)
+	// (2.2.37) the dialogue context compiler (ctxcompile.go)
+	CtxOptimize            bool               `json:"ctx_optimize"`                     // compact, budgeted dialogue context (off: the old prompts, unchanged)
+	CtxBudgetDefault       int                `json:"ctx_budget_default"`               // standard line (tokens)
+	CtxBudgetSimple        int                `json:"ctx_budget_simple"`                // greetings, short replies
+	CtxBudgetAmbient       int                `json:"ctx_budget_ambient"`               // NPC to NPC, muttering
+	CtxBudgetTask          int                `json:"ctx_budget_task"`                  // quests, business, staff, clothes, money
+	CtxBudgetComplex       int                `json:"ctx_budget_complex"`               // groups, history, hard decisions
+	CtxDynamicActions      bool               `json:"ctx_dynamic_actions"`              // only the relevant actions (off: every eligible one, compact)
+	CtxMaxActions          int                `json:"ctx_max_actions"`                  // relevant actions for a normal line
+	CtxMaxMemories         int                `json:"ctx_max_memories"`                 // memories for a normal line
+	CtxMaxExchanges        int                `json:"ctx_max_exchanges"`                // recent exchanges in the history
+	CtxKnowledge           bool               `json:"ctx_knowledge"`                    // world knowledge, retrieved by what's said
+	CtxConditionalVehicles bool               `json:"ctx_conditional_vehicles"`         // cars around only when it's about cars or they're in one
+	CtxConditionalEnv      bool               `json:"ctx_conditional_env"`              // things and spots around only when it's about them
+	CtxDebug               bool               `json:"ctx_debug"`                        // keep each compiled prompt (and the old one) for Debug → Context
+	StaffActivityWeights   map[string]float64 `json:"staff_activity_weights,omitempty"` // (2.2.28) GameMaster scenes start from what both people saw lately, not talked about yet
+	MemoryMaxRecall        int                `json:"memory_max_recall"`
+	MemoryConcurrency      int                `json:"memory_concurrency"`
+	MemMaxGapS             int                `json:"mem_max_gap_s"`     // a segment closes after this quiet time
+	MemMaxSegmentS         int                `json:"mem_max_segment_s"` // ... or when it is this long
+	MemMinSegmentS         int                `json:"mem_min_segment_s"` // shorter segments are dropped
+	MemMaxEvents           int                `json:"mem_max_events"`    // ... or has this many events
+	MemMinEvents           int                `json:"mem_min_events"`    // segments with fewer are dropped
+	MemDecayDays           float64            `json:"mem_decay_days"`
+	MemSimilarityThreshold float64            `json:"mem_similarity_threshold"`
+	MemMinRelevance        float64            `json:"mem_min_relevance"`
+	MemWeights             MemWeights         `json:"mem_weights"`
+	MemorySearchQuery      bool               `json:"memory_search_query"` // the meta role writes the memory search query
+	EmbeddingProvider      string             `json:"embedding_provider"`  // "local" or a provider id with /embeddings
+	EmbeddingModel         string             `json:"embedding_model"`
+	WhisperAutoStart       bool               `json:"whisper_auto_start"` // run the bundled whisper.cpp server with ViceNet
+	WhisperModel           string             `json:"whisper_model"`      // ggml model file name
+	WhisperPort            int                `json:"whisper_port"`
+	WhisperGPU             bool               `json:"whisper_gpu"`     // download the CUDA build
+	VoiceCloning           bool               `json:"voice_cloning"`   // clone NPC voices from their reference WAVs (Inworld/ElevenLabs)
+	HarvestSamples         bool               `json:"harvest_samples"` // record vanilla NPC lines as reference WAVs
+	VoiceSampling          bool               `json:"voice_sampling"`
+	FeedY                  float64            `json:"feed_y"`          // where phone-style notifications start (0..1 of the screen)
+	KeyPhone               int                `json:"key_phone"`       // opens the ViceNet phone (Messages)
+	KeyGameMenu            int                `json:"key_game_menu"`   // 2.0.87: opens ViceNet's settings page in the game (its own key, not the Mods page's F10)
+	GMTexts                bool               `json:"gm_texts"`        // the Game Master has contacts text you
+	GMTextMinutes          int                `json:"gm_text_minutes"` // at most one Game Master text every N minutes
+	GameNotices            bool               `json:"game_notices"`    // game-style help box and phone notifications      // ask NPCs to say a few of their own lines to clone their voice
+	GameVoiceFX            bool               `json:"game_voice_fx"`   // AI voices treated to sound like the game's dialogue
+	InworldModel           string             `json:"inworld_model"`
+	GeminiTTSModel         string             `json:"gemini_tts_model"`     // 2.0.49: Gemini TTS model
+	GeminiTTSLang          string             `json:"gemini_tts_lang"`      // language code ("" = the model works it out)
+	GeminiTTSStyle         string             `json:"gemini_tts_style"`     // base spoken style for every line
+	GeminiMaleVoices       []string           `json:"gemini_male_voices"`   // the voices men are given (empty = all male voices)
+	GeminiFemaleVoices     []string           `json:"gemini_female_voices"` // the voices women are given
+	ElevenLabsModel        string             `json:"elevenlabs_model"`
+	APICallbacksOnly       bool               `json:"api_local_only"` // the ViceNet API only answers this PC (always true)
 
 	// v1.3: persistent NPCs, relationships, location, combat
 	SaveChain                string            `json:"save_chain"`                  // persistent NPCs, memories and relationships belong to one save chain
@@ -679,66 +694,68 @@ func defaultConfig() *Config {
 		StaffSandbox:                  true,
 		CompanionStealth:              true,
 		CarFollowSupervisor:           true,
-		CarFollowTask:                 "coord",
-		GMDevelopments:                true,
-		TalkPackageIdleS:              40, // (2.2.26) a 30-45 s grace after each line (was 10)
-		MemoryMaxRecall:               5,
-		MemoryConcurrency:             3,
-		MemMaxGapS:                    240,
-		MemMaxSegmentS:                1200,
-		MemMinSegmentS:                0,
-		MemMaxEvents:                  80,
-		MemMinEvents:                  5,
-		MemDecayDays:                  14,
-		MemSimilarityThreshold:        0.0,
-		MemMinRelevance:               0.12,
-		MemWeights:                    MemWeights{Semantic: 0.45, Temporal: 0.15, Actor: 0.15, Emotional: 0.05, Location: 0.10, Keyword: 0.10},
-		EmbeddingProvider:             "local",
-		EmbeddingModel:                "text-embedding-3-small",
-		WhisperAutoStart:              true,
-		WhisperModel:                  "ggml-base.en.bin",
-		WhisperPort:                   8178,
-		VoiceCloning:                  true,
-		HarvestSamples:                true,
-		VoiceSampling:                 true,
-		FeedY:                         0.30,
-		KeyPhone:                      0, // (2.1.65) no F2: the ViceNet app on the game's phone
-		KeyGameMenu:                   0, // (2.1.29) no key: the settings page is on VISE's Mods page (F10) and the dashboard
-		GMTexts:                       true,
-		GMTextMinutes:                 45, // (2.0.62) was 15
-		GameNotices:                   true,
-		GameVoiceFX:                   true,
-		InworldModel:                  "inworld-tts-2-flash",
-		GeminiTTSModel:                "gemini-3.8-flash-tts",
-		GeminiTTSLang:                 "en-US",
-		GeminiTTSStyle:                "A street-level Vice City local talking, not performing; natural, unscripted",
-		ElevenLabsModel:               "eleven_flash_v2_5",
-		APICallbacksOnly:              true,
-		SaveChain:                     "default",
-		PersistFriends:                true,
-		PersistFriendsOfContacts:      true,
-		AcquaintanceAt:                3,
-		FriendAt:                      10,
-		ConfidantFam:                  40,
-		ConfidantAff:                  75,
-		KeepAliveMax:                  32, // (2.1.74) was 16
-		NameTag:                       true,
-		NameTagX:                      0.962,
-		NameTagY:                      0.941,
-		CombatChatter:                 true,
-		CombatChatterS:                4,
-		NameGen:                       true,
-		DevBridge:                     true,
-		NameGenEveryMin:               60,
-		NameGenCount:                  30,
-		FollowerIdleS:                 240,
-		CarFollowNearS:                5,
-		CarFollowMidS:                 10,
-		CarFollowFarS:                 20,
-		GoOverRangeM:                  200,
-		GoOverReturnM:                 200,
-		StreetLabels:                  map[string]string{},
-		PlayerActivities:              true,
+		CtxOptimize:                   true, CtxBudgetDefault: 2000, CtxBudgetSimple: 800, CtxBudgetAmbient: 1200, CtxBudgetTask: 3000, CtxBudgetComplex: 4500,
+		CtxDynamicActions: true, CtxMaxActions: 8, CtxMaxMemories: 4, CtxMaxExchanges: 8, CtxKnowledge: true, CtxConditionalVehicles: true, CtxConditionalEnv: true,
+		CarFollowTask:            "coord",
+		GMDevelopments:           true,
+		TalkPackageIdleS:         40, // (2.2.26) a 30-45 s grace after each line (was 10)
+		MemoryMaxRecall:          5,
+		MemoryConcurrency:        3,
+		MemMaxGapS:               240,
+		MemMaxSegmentS:           1200,
+		MemMinSegmentS:           0,
+		MemMaxEvents:             80,
+		MemMinEvents:             5,
+		MemDecayDays:             14,
+		MemSimilarityThreshold:   0.0,
+		MemMinRelevance:          0.12,
+		MemWeights:               MemWeights{Semantic: 0.45, Temporal: 0.15, Actor: 0.15, Emotional: 0.05, Location: 0.10, Keyword: 0.10},
+		EmbeddingProvider:        "local",
+		EmbeddingModel:           "text-embedding-3-small",
+		WhisperAutoStart:         true,
+		WhisperModel:             "ggml-base.en.bin",
+		WhisperPort:              8178,
+		VoiceCloning:             true,
+		HarvestSamples:           true,
+		VoiceSampling:            true,
+		FeedY:                    0.30,
+		KeyPhone:                 0, // (2.1.65) no F2: the ViceNet app on the game's phone
+		KeyGameMenu:              0, // (2.1.29) no key: the settings page is on VISE's Mods page (F10) and the dashboard
+		GMTexts:                  true,
+		GMTextMinutes:            45, // (2.0.62) was 15
+		GameNotices:              true,
+		GameVoiceFX:              true,
+		InworldModel:             "inworld-tts-2-flash",
+		GeminiTTSModel:           "gemini-3.8-flash-tts",
+		GeminiTTSLang:            "en-US",
+		GeminiTTSStyle:           "A street-level Vice City local talking, not performing; natural, unscripted",
+		ElevenLabsModel:          "eleven_flash_v2_5",
+		APICallbacksOnly:         true,
+		SaveChain:                "default",
+		PersistFriends:           true,
+		PersistFriendsOfContacts: true,
+		AcquaintanceAt:           3,
+		FriendAt:                 10,
+		ConfidantFam:             40,
+		ConfidantAff:             75,
+		KeepAliveMax:             32, // (2.1.74) was 16
+		NameTag:                  true,
+		NameTagX:                 0.962,
+		NameTagY:                 0.941,
+		CombatChatter:            true,
+		CombatChatterS:           4,
+		NameGen:                  true,
+		DevBridge:                true,
+		NameGenEveryMin:          60,
+		NameGenCount:             30,
+		FollowerIdleS:            240,
+		CarFollowNearS:           5,
+		CarFollowMidS:            10,
+		CarFollowFarS:            20,
+		GoOverRangeM:             200,
+		GoOverReturnM:            200,
+		StreetLabels:             map[string]string{},
+		PlayerActivities:         true,
 	}
 	for _, a := range actionDefs {
 		c.Actions[a.Name] = ActionSetting{Enabled: a.DefaultOn}
