@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -146,6 +147,62 @@ func webLocomotion(mux *http.ServeMux) {
 		writeJSON(w, map[string]any{"reports": l, "median_estimated": medianInt(est), "median_actual": medianInt(act), "optimization_on": C().CtxOptimize,
 			"role_failures": roleFailures(), "by_role": callSummary(0)["by_role"]}) // (2.2.38) cost by job, IntelEngine failures
 	})
+	mux.HandleFunc("GET /api/v1/clothing/slots", func(w http.ResponseWriter, r *http.Request) { // (2.2.39)
+		loadItemSlots()
+		out := metaStatus()
+		out["slot_names"] = slotNames
+		if id := r.URL.Query().Get("item"); id != "" {
+			out["item_slots"] = slotNamesOf(id)
+		}
+		writeJSON(w, out)
+	})
+	mux.HandleFunc("GET /api/v1/dialogue/routing", func(w http.ResponseWriter, r *http.Request) { // (2.2.39)
+		writeJSON(w, map[string]any{"routes": routeRecords(), "notes": talkRouteLog()})
+	})
+	mux.HandleFunc("GET /api/v1/combat", func(w http.ResponseWriter, r *http.Request) { // (2.2.39)
+		var people []map[string]any
+		if s := currentWorld(); s != nil {
+			for _, p := range s.Peds {
+				if !p.Human || p.Dead || s.distToPlayer(p) > 60 {
+					continue
+				}
+				prot, _ := friendlyProtected(p.ID)
+				if !(p.Combat || p.Flee || p.Cow || prot || vnFighting(p.ID) || hasContact(p.ID)) {
+					continue
+				}
+				people = append(people, combatDiag(s, p))
+			}
+		}
+		writeJSON(w, map[string]any{"people": people, "events": combatEvents()})
+	})
+	mux.HandleFunc("GET /api/v1/memory/attribution", func(w http.ResponseWriter, r *http.Request) { // (2.2.39)
+		out := map[string]any{"fixes": attributionFixes()}
+		if q := strings.TrimSpace(r.URL.Query().Get("npc")); q != "" {
+			id := q
+			if n, ok := apiPerson(q); ok {
+				id = firstNonEmpty(n.Key, n.ID)
+			}
+			key := memKey(id)
+			memMu.Lock()
+			var ms []map[string]any
+			for _, m := range memories[firstNonEmpty(key, id)] {
+				if len(m.Facts) == 0 && m.Invalid == "" {
+					continue
+				}
+				var facts []map[string]any
+				for _, f := range m.Facts {
+					facts = append(facts, map[string]any{"event_id": f.EventID, "type": f.Type, "initiator": actorLabelOr(f.Initiator), "recipient": actorLabelOr(f.Recipient),
+						"subject": actorLabelOr(f.Subject), "executor": actorLabelOr(f.Executor), "witnesses": len(f.Witnesses), "said": f.Utterance, "text": f.Text, "outcome": f.Outcome,
+						"as_given": renderFact(f, entOf(m.Actor))})
+				}
+				ms = append(ms, map[string]any{"id": m.ID, "time": m.Time, "summary": m.Content, "invalid": m.Invalid, "events": m.Events, "facts": facts})
+			}
+			memMu.Unlock()
+			out["memories"] = ms
+			out["context"] = recallMemories(id, "", 6) // what a line of theirs would be given
+		}
+		writeJSON(w, out)
+	})
 	mux.HandleFunc("GET /api/v1/navigation/tasks", func(w http.ResponseWriter, r *http.Request) { // (2.2.38)
 		l := navTaskList()
 		sort.Slice(l, func(i, j int) bool { return l[i].LastTry.After(l[j].LastTry) })
@@ -209,7 +266,7 @@ func webLocomotion(mux *http.ServeMux) {
 		}
 		compNavMu.Unlock()
 		sort.Slice(cn, func(i, j int) bool { return cn[i].Name < cn[j].Name })
-		writeJSON(w, map[string]any{"walks": out, "companions": cn, "introductions": introSnapshot(), "routing": talkRouteLog()})
+		writeJSON(w, map[string]any{"walks": out, "companions": cn, "introductions": introSnapshot(), "routing": talkRouteLog(), "routes": routeRecords()})
 	})
 }
 

@@ -114,6 +114,12 @@ func startVisitFull(n NPC, target string, urgent bool, why, bring, by string, ho
 	if n.Deceased {
 		return "", errors.New(n.Name + " is dead")
 	}
+	if hostile { // (2.2.39) never someone protected (a friendly contact, a companion): the caller picks someone else
+		if ok, whyNot := canActorAttackTarget(firstNonEmpty(n.ID, n.Key), "player", "hostile visit"); !ok {
+			noteCombat(firstNonEmpty(n.ID, n.Key), "refused", "not sent after you: "+whyNot)
+			return "", errors.New(n.Name + " won't come after you (" + whyNot + ")")
+		}
+	}
 	// (2.2.11) someone in a running mission stays where the mission has them: Esther, who'd texted she couldn't
 	// leave her post, drove 3 km to come and see Kavya and turned up in front of you as you texted her. Only the
 	// dashboard, or someone coming after you, gets past this.

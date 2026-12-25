@@ -50,6 +50,10 @@ type Memory struct {
 	Recalled    int       `json:"recalled"`
 	LastRecall  time.Time `json:"last_recall,omitempty"`
 	SegmentSize int       `json:"segment_size,omitempty"`
+	// (2.2.39) the events it was written from (their IDs), with who did what in each: the facts it must keep
+	Events  []int64     `json:"events,omitempty"`
+	Facts   []EventFact `json:"facts,omitempty"`
+	Invalid string      `json:"invalid,omitempty"` // a summary that contradicted its events: why it's no longer used
 }
 
 type Observation struct {
@@ -58,6 +62,9 @@ type Observation struct {
 	Type   string    `json:"type"`
 	Actors []string  `json:"actors"`
 	Where  string    `json:"where"`
+	// (2.2.39) the event it came from and who's who in it
+	EventID int64      `json:"event_id,omitempty"`
+	Fact    *EventFact `json:"fact,omitempty"`
 }
 
 type Segment struct {
@@ -191,8 +198,15 @@ func memoryObserve(e Event) {
 		if fsCovers(e, id) { // (2.1.35) Fight Summaries: the fight is one entry for them, written when it's over
 			continue
 		}
+		// (2.2.39) the line written for this person: who did what to whom stays as it happened, from where they
+		// stood (did it, had it done to them, or saw / overheard it), with only the names they know
+		f := eventFact(e)
+		obsText := text
+		if f != nil {
+			obsText = renderFact(*f, id)
+		}
 		memMu.Lock()
-		pending[key] = append(pending[key], Observation{Time: e.Time, Text: text, Type: e.Type, Actors: actors, Where: where})
+		pending[key] = append(pending[key], Observation{Time: e.Time, Text: obsText, Type: e.Type, Actors: actors, Where: where, EventID: e.ID, Fact: f})
 		memMu.Unlock()
 	}
 }
@@ -340,9 +354,30 @@ func generateMemory(sg Segment) {
 		memMu.Unlock()
 		return
 	}
+	// (2.2.39) the events are the facts: a summary that swapped who did what to whom (or claimed something they
+	// were told to do as done) isn't kept; the plain record of what happened is kept instead (no second AI call)
+	var facts []EventFact
+	var evIDs []int64
+	for _, o := range sg.Obs {
+		if o.Fact != nil {
+			facts = append(facts, *o.Fact)
+		}
+		if o.EventID != 0 {
+			evIDs = append(evIDs, o.EventID)
+		}
+	}
+	if bad := factConflict(r.Content, facts, sg.Actor); bad != "" {
+		docWrite("memory", n.Name+": the written memory contradicted what happened ("+bad+"): kept the plain record instead: "+truncate(r.Content, 160))
+		noteAttrFix(n.Name, r.Content, bad)
+		r.Content = plainRecord(sg.Obs)
+		r.Emotion = ""
+	}
 	m := storeMemory(sg.Actor, r.Content, MemoryOpts{Importance: r.Importance, Emotion: r.Emotion, Tags: r.Tags, Source: "segment", Actors: actors})
 	if m != nil {
 		m.SegmentSize = len(sg.Obs)
+		memMu.Lock()
+		m.Events, m.Facts = evIDs, facts
+		memMu.Unlock()
 	}
 	memMu.Lock()
 	segStats.Generated++
@@ -412,6 +447,9 @@ func memoriesOf(id string) []Memory {
 	defer memMu.Unlock()
 	var out []Memory
 	for _, m := range memories[key] {
+		if m.Invalid != "" {
+			continue // (2.2.39) never copied into a diary or a prompt
+		}
 		c := *m
 		c.Embedding = nil
 		out = append(out, c)
@@ -651,7 +689,12 @@ func recallExplain(id, query string, max int, all bool) []Recalled {
 		max = 5
 	}
 	memMu.Lock()
-	list := append([]*Memory(nil), memories[key]...)
+	list := make([]*Memory, 0, len(memories[key]))
+	for _, m := range memories[key] {
+		if m.Invalid == "" { // (2.2.39) a summary that contradicted its events is never recalled (nor reinforced)
+			list = append(list, m)
+		}
+	}
 	memMu.Unlock()
 	if len(list) == 0 {
 		return nil

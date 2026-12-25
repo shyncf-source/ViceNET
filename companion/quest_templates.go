@@ -203,9 +203,13 @@ type intelShape struct {
 	Hint      string
 	Encounter bool // (2.2.36) the giver comes to the player: started on arrival, no text offer
 	InPerson  bool // (2.2.38) asked face to face: offered without a text, answered in conversation
+	Casual    bool // (2.2.39) a companion's small thing: no travel minimum, short; they never receive anything in it
 }
 
 func (sh *intelShape) promptText() string {
+	if sh != nil && sh.Casual && len(sh.Blocks) == 0 {
+		return "\n" + casualQuestRule
+	}
 	if sh == nil || len(sh.Blocks) == 0 {
 		return ""
 	}
@@ -222,6 +226,9 @@ func (sh *intelShape) promptText() string {
 		fmt.Fprintf(&b, "%s's idea for it (follow it where the steps and the rules allow): %s\n", playerName(), sh.Hint)
 	}
 	b.WriteString("Write the story (title, why, their text, each step's description) so these steps, in this order, are the whole job and make sense one after the other.\n")
+	if sh.Casual {
+		b.WriteString(casualQuestRule)
+	}
 	if sh.Encounter {
 		b.WriteString("This one isn't texted: the giver COMES TO the player in person (the VisitPlayer step, actorId = the giver, purpose = exactly why, in a sentence they could say). offer_text is still needed but is never sent. The SpeakToNPC step's topic is that same purpose. EndVisit's actorId is the giver too.\n")
 	}
@@ -253,3 +260,6 @@ func (sh *intelShape) check(out string) error {
 	}
 	return nil
 }
+
+// casualQuestRule (2.2.39): what a companion's small thing is.
+const casualQuestRule = "THIS ONE IS SMALL AND CASUAL: the giver is the player's companion, with him right now, asking for something small they can do together today (help with something nearby, go somewhere with them, talk to someone, settle something). No long trip is needed (places can be close), 1 to 3 steps, a few game hours. The giver may be in the steps, but NEVER on the receiving end: no step hands them a thing (DeliverItem), money (TransferMoney) or a car (DeliverVehicle), and none takes them away from the player (EscortNPC, TransportNPC, RecruitNPC). reward_usd can be 0 (a companion asking a favour).\n"

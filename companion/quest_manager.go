@@ -342,8 +342,8 @@ func offerQuest(id, text string) (Quest, error) {
 	}
 	questMu.Unlock()
 	if gk != "" {
-		if g := npcSnapshot(gk); g.Following || g.Guard {
-			return Quest{}, errors.New(g.Name + " is your companion right now: companions don't give you jobs")
+		if g := npcSnapshot(gk); (g.Following || g.Guard) && !(C().CompanionCasualQuests && questIsCasual(id)) {
+			return Quest{}, errors.New(g.Name + " is your companion right now: companions don't give you jobs (only small things asked in person, with \"Companion casual quests\" on)")
 		}
 	}
 	questMu.Lock()

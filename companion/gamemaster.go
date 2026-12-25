@@ -596,10 +596,13 @@ func runGMReactions() {
 			continue
 		}
 		gmReactLast = time.Now()
-		to := e.Originator
-		if to == "" || (to != "player" && func() bool { p, ok := s.ped(to); return !ok || p.Prot || p.Dead }()) {
-			to = "player"
+		// (2.2.39) said to whoever it's about (the one who did it), or chosen (recipient.go): never the player just
+		// because the one it was about isn't there (an unknown name, no record, gone)
+		subj := e.Originator
+		if subj != "" && subj != "player" && func() bool { p, ok := s.ped(subj); return !ok || p.Dead }() {
+			subj = ""
 		}
+		to := autoRecipient(subj, firstNonEmpty(subj, e.Originator))
 		trigger := e.Text
 		if vanilla {
 			trigger = e.Text + " (said near you; answer or comment only if you'd naturally do so, briefly)"

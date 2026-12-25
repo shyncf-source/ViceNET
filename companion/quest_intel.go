@@ -115,6 +115,12 @@ func intelQuest(giverKey string) (string, error) { return intelQuestShaped(giver
 // intelQuestShaped (2.2.23): the same, with the steps fixed (the mission maker or a template).
 func intelQuestShaped(giverKey string, sh *intelShape) (string, error) {
 	givers := intelGivers()
+	casual := sh != nil && sh.Casual
+	if casual { // (2.2.39) the companion asking: with you, so not in the contacts' list
+		if n, ok := personaByKey(giverKey); ok && companionCasualOK(n) {
+			givers = append(givers, n)
+		}
+	}
 	if len(givers) == 0 {
 		return "", fmt.Errorf("no contact to give a job")
 	}
@@ -144,7 +150,7 @@ func intelQuestShaped(giverKey string, sh *intelShape) (string, error) {
 		var q *Quest
 		var offer string
 		if err == nil {
-			q, offer, err = parseIntelQuest(out, g)
+			q, offer, err = parseIntelQuestX(out, g, casual)
 		}
 		if err == nil {
 			var c Quest
@@ -197,6 +203,12 @@ type intelQuestJSON struct {
 }
 
 func parseIntelQuest(out string, g NPC) (*Quest, string, error) {
+	return parseIntelQuestX(out, g, false)
+}
+
+// parseIntelQuestX: casual (2.2.39): a companion's small thing: short (no two-day minimum), no travel minimum,
+// and companions may be in it, never on the receiving end.
+func parseIntelQuestX(out string, g NPC, casual bool) (*Quest, string, error) {
 	var j intelQuestJSON
 	// (2.2.13) the answer wrapped in a ```json block (or with words around it): just the object
 	if a, b := strings.Index(out, "{"), strings.LastIndex(out, "}"); a >= 0 && b > a {
@@ -233,7 +245,12 @@ func parseIntelQuest(out string, g NPC) (*Quest, string, error) {
 	// (2.2.10) game time runs about 30 times faster than real time: "2 hours" was 4 real minutes, and jobs failed
 	// with "time ran out" while you were still driving there. At least two game days (about 1.5 real hours).
 	q.CompletionDurationGameMinutes = int(j.Hours * 60)
-	if q.CompletionDurationGameMinutes < 2*24*60 {
+	if casual {
+		q.Casual = true
+		if q.CompletionDurationGameMinutes < 12*60 { // half a game day (about 25 real minutes): a small thing, today
+			q.CompletionDurationGameMinutes = 12 * 60
+		}
+	} else if q.CompletionDurationGameMinutes < 2*24*60 {
 		q.CompletionDurationGameMinutes = 2 * 24 * 60
 	}
 	// (2.2.11) only places that exist in the game: an exact name from the game's own places, or someone's home or
@@ -241,12 +258,15 @@ func parseIntelQuest(out string, g NPC) (*Quest, string, error) {
 	if err := intelPlacesReal(q); err != nil {
 		return nil, "", err
 	}
-	if err := intelNoCompanions(q); err != nil {
+	if err := intelCompanionRoles(q, casual || C().CompanionCasualQuests); err != nil {
 		return nil, "", err
 	}
-	// (2.2.11) a job the giver could walk to themselves, and money or things "handed over" in a chat
-	if err := intelGeography(q, g); err != nil {
-		return nil, "", err
+	// (2.2.11) a job the giver could walk to themselves, and money or things "handed over" in a chat;
+	// (2.2.39) a casual one has no travel minimum
+	if !casual {
+		if err := intelGeography(q, g); err != nil {
+			return nil, "", err
+		}
 	}
 	if err := intelTripLength(q); err != nil {
 		return nil, "", err
@@ -319,7 +339,8 @@ func intelQuestPrompt(g NPC) string {
 	var people []who
 	ws := currentWorld()
 	for _, n := range personas() {
-		if n.VNID == "" || n.Deceased || n.Key == g.Key || n.Following || n.Guard || isCompanionNPC(n) { // (2.2.15) never your companions
+		comp := n.Following || n.Guard || isCompanionNPC(n)
+		if n.VNID == "" || n.Deceased || n.Key == g.Key || (comp && !C().CompanionCasualQuests) { // (2.2.15) never your companions; (2.2.39) unless the setting allows it
 			continue
 		}
 		if questPersonOK(n, ws) != "" { // (2.2.26) not down or dead, not a gang member, not someone with a grudge
@@ -341,6 +362,9 @@ func intelQuestPrompt(g NPC) string {
 			extra += ", works for " + playerName() + " at " + e.WorkName + " (" + firstNonEmpty(e.Role, "staff") + ")"
 		} else if wp, ok := workplaceOf(p.n); ok && (wp.LocationCoords[0] != 0 || wp.LocationCoords[1] != 0) {
 			extra += ", works at " + wp.LocationName
+		}
+		if p.n.Following || p.n.Guard || isCompanionNPC(p.n) { // (2.2.39)
+			extra += ", " + playerName() + "'s companion, with him now: can be part of it, never on the receiving end (no DeliverItem, TransferMoney, EscortNPC, TransportNPC or RecruitNPC with them)"
 		}
 		rel := "a stranger to " + strings.Fields(g.Name + " x")[0]
 		if p.known >= 0.5 {
@@ -942,7 +966,53 @@ func intelPlacesText(g NPC) string {
 
 // intelNoCompanions (2.2.15): your companions are with you: they're never a person in a job (Kavya, at your side,
 // was "the one with the money bag at the Marbelle").
-func intelNoCompanions(q *Quest) error {
+func intelNoCompanions(q *Quest) error { return intelCompanionRoles(q, false) }
+
+// (2.2.39) Steps in which the person is on the receiving end (given a thing or money), or that move them away
+// from the player (escorted somewhere and left, driven somewhere and dropped off, recruited): never a companion.
+var companionNeverIn = map[string]string{
+	"DeliverItem":   "would be handed something",
+	"TransferMoney": "would be paid",
+	"EscortNPC":     "would be taken somewhere and left there",
+	"TransportNPC":  "would be dropped off somewhere",
+	"RecruitNPC":    "is already with you",
+}
+
+// intelCompanionRoles: with companions allowed (the "Companion casual quests" setting), a companion may be part of a
+// job, never in a step where they receive something; off: never part of one (2.2.15).
+func intelCompanionRoles(q *Quest, allow bool) error {
+	if !allow {
+		return intelNoCompanionsStrict(q)
+	}
+	for _, o := range q.Objectives {
+		if o == nil {
+			continue
+		}
+		why, bad := companionNeverIn[o.Type]
+		if !bad {
+			continue
+		}
+		for _, k := range []string{"actorId", "otherId"} {
+			v := pStr(o, k)
+			if v == "" || strings.HasPrefix(v, "new:") {
+				continue
+			}
+			if n, ok := apiPerson(v); ok && (n.Following || n.Guard || isCompanionNPC(n)) {
+				return fmt.Errorf("%s is %s's companion: in a %s step they %s, and a companion is never on the receiving end of a job. Change that step or use someone else", n.Name, playerName(), o.Type, why)
+			}
+		}
+	}
+	if g, ok := apiPerson(q.GiverID); ok && (g.Following || g.Guard || isCompanionNPC(g)) {
+		for _, o := range q.Objectives {
+			if o != nil && (o.Type == "DeliverItem" || o.Type == "TransferMoney" || o.Type == "DeliverVehicle") && firstNonEmpty(pStr(o, "actorId"), q.GiverID) == q.GiverID {
+				return fmt.Errorf("the job is from %s, a companion: it can't end with something given to them (a %s step to them)", g.Name, o.Type)
+			}
+		}
+	}
+	return nil
+}
+
+func intelNoCompanionsStrict(q *Quest) error {
 	chk := func(v string) error {
 		if v == "" || strings.HasPrefix(v, "new:") {
 			return nil
