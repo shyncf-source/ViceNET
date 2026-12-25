@@ -396,7 +396,7 @@ Plugins (Vice Hearts, Sever...) have their own options on the Plugins page.
 Settings live in `bin\plugins\ViceNet\config.json` and are kept across updates.
 
 ## Gameplay systems
-![Cover Image](assets/companions.png)
+![Companion System](assets/companions.png)
 - **Who you're talking to.** A Decisions call combines who you face, distance, the conversation so far and names
   said. The text-box menu can also pick someone directly.
 - **Traits and demeanour.** Most people are calm, friendly and decent, city locals especially. Hard cases come from
