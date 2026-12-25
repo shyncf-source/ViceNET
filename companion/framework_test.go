@@ -225,7 +225,8 @@ func TestMemoryRecall(t *testing.T) {
 	withNPC(p.ID, func(n *NPC) { n.History = append(n.History, Line{Speaker: "x", Text: "y"}) })
 	updateConfig(func(c *Config) { c.MemorySummaries = true })
 	for i := 0; i < 5; i++ {
-		memoryObserve(Event{Type: "dialogue", Text: "line", Originator: p.ID, Time: time.Now(), X: p.X, Y: p.Y, Z: p.Z})
+		// (2.2.40) lines that matter (ordinary talk is short-term only and makes no memory)
+		memoryObserve(Event{ID: int64(880000 + i), Type: "dialogue", Text: "line", Data: map[string]any{"dialogue": "I promise I'll pay you back the money"}, Originator: p.ID, Time: time.Now(), X: p.X, Y: p.Y, Z: p.Z})
 	}
 	closeSegments(true)
 	// other tests leave their own segments queued (hand-overs, hands): this person's is the one checked

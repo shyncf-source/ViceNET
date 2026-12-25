@@ -472,8 +472,8 @@ func playerSays(target, text, source string) {
 		}
 		since := time.Now()
 		requestSpeak(P0Player, "", heard, 0, func(t *SpeechTurn) {
-			npcRespondT(tg, "player", trigger, 0, t)
-			replyDone() // (2.1.35) their answer is queued first: the others may talk again
+			runPlayerReply(tg, trigger, heard, t) // (2.2.40) tracked until answered; once more if it failed for a passing reason
+			replyDone()                           // (2.1.35) their answer is queued first: the others may talk again
 			ensureBio(tg)
 		})
 		for _, o := range others {
@@ -632,6 +632,7 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 	// (2.0.66) in a fight, no dialogue model: the player's words get a fight reaction (combat model), everything
 	// else (NPC-to-NPC replies, scenes, chatter) is dropped until the fight is over for them
 	if combatSkipsDialogue(speaker) {
+		whyNoLine(speaker, target, chain, "in a fight")
 		if chain == 0 && target == "player" {
 			if w := currentWorld(); w != nil {
 				if p, ok := w.ped(speaker); ok {
@@ -670,15 +671,18 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 	// 1.5 s, the answer to the player goes ahead anyway; the scene stops at its next line
 	s := currentWorld()
 	if s == nil {
+		whyNoLine(speaker, target, chain, "no game snapshot")
 		return
 	}
 	p, ok := s.ped(speaker)
 	if !ok || p.Dead {
+		whyNoLine(speaker, target, chain, "not there")
 		return
 	}
 	// only NPCs near the player make AI lines (no API calls, no voices from down the block)
 	if s.distToPlayer(p) > nearbyR()+3 && !(chain == 0 && target == "player" && pickedRecently(speaker)) {
 		docWrite("turn", fmt.Sprintf("%s is %.0f m away (nearby is %.0f m): no line", npcName(speaker), s.distToPlayer(p), nearbyR()))
+		whyNoLine(speaker, target, chain, "too far away")
 		return
 	}
 	n := npcSnapshot(speaker)
@@ -756,6 +760,7 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 					}
 					if far > 12 {
 						docWrite("turn", fmt.Sprintf("%s couldn't get over to %s (%s, %.0f m off): the line isn't said from there", n.Name, npcName(target), r, far))
+						whyNoLine(speaker, target, chain, "couldn't get over to you")
 						return
 					}
 				}
@@ -949,6 +954,7 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 				notify("ViceNet AI error: " + truncate(fullRes.err.Error(), 160))
 			}
 			publish("system", "", "AI error: "+fullRes.err.Error(), nil)
+			whyNoLine(speaker, target, chain, "an AI error")
 			return
 		}
 		reply = fullRes.text
@@ -957,6 +963,7 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 	reasked := false
 	if turn.Cancelled() {
 		docWrite("turn", n.Name+"'s line was replaced by a more urgent one before it was spoken")
+		whyNoLine(speaker, target, chain, "replaced by a more urgent line")
 		return
 	}
 	reply, toRef := splitTo(reply) // (2.2.39) who an unsolicited line is for, when the model chose
@@ -1062,12 +1069,14 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 	if speech == "" {
 		finishRest()
 		keepThought(speaker, thought, "", target) // thought it, said nothing
+		whyNoLine(speaker, target, chain, "chose to say nothing")
 		return
 	}
 	// (1.23) guardrail: no repeating themselves or what was just said around them
 	if prev := repeatOf(n, speaker, speech); prev != "" && combat {
 		// (2.0.34) mid-fight there's no time to ask again: a repeated line just isn't said
 		docWrite("guardrail", n.Name+" would have repeated (in a fight): "+speech)
+		whyNoLine(speaker, target, chain, "a guardrail dropped it")
 		finishRest()
 		keepThought(speaker, thought, "", target)
 		if embedded && action != "" {
@@ -1085,6 +1094,7 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 			s2, a2, p2 := splitAction(again)
 			if strings.EqualFold(strings.TrimSpace(s2), "nothing") || s2 == "" || repeatOf(n, speaker, s2) != "" {
 				docWrite("guardrail", n.Name+" would have repeated: "+speech)
+				whyNoLine(speaker, target, chain, "a guardrail dropped it")
 				finishRest()
 				keepThought(speaker, thought, "", target)
 				return
@@ -1110,6 +1120,7 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 			s2, a2, p2 := splitAction(again)
 			if strings.EqualFold(strings.TrimSpace(s2), "nothing") || s2 == "" || aboutPlayerThird(s2) {
 				docWrite("guardrail", n.Name+" would have talked about "+playerName()+" in the third person right in front of them: "+speech)
+				whyNoLine(speaker, target, chain, "a guardrail dropped it")
 				finishRest()
 				keepThought(speaker, thought, "", target)
 				return
@@ -1137,6 +1148,7 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 				s2, a2, p2 := splitAction(again)
 				if strings.EqualFold(strings.TrimSpace(s2), "nothing") || s2 == "" || aboutPresentThird(s2, present) != "" {
 					docWrite("guardrail", n.Name+" would have talked about "+who+" in the third person right in front of them: "+speech)
+					whyNoLine(speaker, target, chain, "a guardrail dropped it")
 					finishRest()
 					keepThought(speaker, thought, "", target)
 					return
@@ -1167,6 +1179,7 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 			s2, a2, p2 := splitAction(again)
 			if strings.EqualFold(strings.TrimSpace(s2), "nothing") || strings.TrimSpace(s2) == "" {
 				docWrite("guardrail", n.Name+" would have made up a shared past: "+speech)
+				whyNoLine(speaker, target, chain, "a guardrail dropped it")
 				finishRest()
 				keepThought(speaker, thought, "", target)
 				return
@@ -1174,6 +1187,7 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 			if b2 := inventedSharedPast(speaker, target, s2); len(b2) > 0 {
 				s2 = dropSentences(s2, b2)
 				docWrite("guardrail", n.Name+" made up a shared past twice; left out: "+strings.Join(b2, " "))
+				whyNoLine(speaker, target, chain, "a guardrail dropped it")
 				if strings.TrimSpace(s2) == "" {
 					finishRest()
 					keepThought(speaker, thought, "", target)
@@ -1215,6 +1229,13 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 	if vol == "shout" && !strings.HasSuffix(speech, "!") {
 		speech = strings.TrimRight(speech, ".?, ") + "!"
 	}
+	if prev := tooLikeOthers(speaker, speech); prev != "" { // (2.1.53) the same answer someone just gave; (2.2.40) checked before it's recorded: a line not said isn't kept as said
+		docWrite("guardrail", n.Name+" would have said much the same as was just said ("+truncate(prev, 60)+"): stayed quiet")
+		whyNoLine(speaker, target, chain, "a guardrail dropped it")
+		finishRest()
+		keepThought(speaker, thought, "", target)
+		return
+	}
 	addHistory(speaker, n.Name, speech)
 	noteWordsUsed(speaker, speech) // (2.0.6) words everyone's using
 	go seedHotWordMemories()
@@ -1233,12 +1254,7 @@ func npcRespondT(speaker, target, trigger string, chain int, turn *SpeechTurn) {
 	publish("speech", n.Name+" → "+targetName, speech, map[string]any{"tone": toneOf(tone).Name, "volume": vol, "call": lastCallFor(n.Name)})
 	if prev := echoesOther(speaker, speech); prev != "" { // (2.1.53) only backing up what someone else said
 		docWrite("guardrail", n.Name+" would only have agreed with \""+truncate(prev, 60)+"\" ("+truncate(speech, 60)+"): not said")
-		finishRest()
-		keepThought(speaker, thought, "", target)
-		return
-	}
-	if prev := tooLikeOthers(speaker, speech); prev != "" { // (2.1.53) the same answer someone just gave
-		docWrite("guardrail", n.Name+" would have said much the same as was just said ("+truncate(prev, 60)+"): stayed quiet")
+		whyNoLine(speaker, target, chain, "a guardrail dropped it")
 		finishRest()
 		keepThought(speaker, thought, "", target)
 		return

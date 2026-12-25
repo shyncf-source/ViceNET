@@ -53,6 +53,8 @@ func runWeb() {
 	webLocomotion(mux)    // (2.2.26)
 	webSocial(mux)        // (2.2.28)
 	webDialogueTraces(mux)
+	webMemFilter(mux)     // (2.2.40) memory eligibility and the opt-in cleanup
+	webPlayerReplies(mux) // (2.2.40) every line you said to someone, answered or why not
 	webWorkingMemory(mux)
 	webVehSpawn(mux) // (2.2.29)
 	webRelProgress(mux)

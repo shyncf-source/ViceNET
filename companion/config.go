@@ -342,11 +342,13 @@ type Config struct {
 	StaffActivityWeights   map[string]float64 `json:"staff_activity_weights,omitempty"` // (2.2.28) GameMaster scenes start from what both people saw lately, not talked about yet
 	MemoryMaxRecall        int                `json:"memory_max_recall"`
 	MemoryConcurrency      int                `json:"memory_concurrency"`
-	MemMaxGapS             int                `json:"mem_max_gap_s"`     // a segment closes after this quiet time
-	MemMaxSegmentS         int                `json:"mem_max_segment_s"` // ... or when it is this long
-	MemMinSegmentS         int                `json:"mem_min_segment_s"` // shorter segments are dropped
-	MemMaxEvents           int                `json:"mem_max_events"`    // ... or has this many events
-	MemMinEvents           int                `json:"mem_min_events"`    // segments with fewer are dropped
+	MemMaxGapS             int                `json:"mem_max_gap_s"`          // a segment closes after this quiet time
+	MemMaxSegmentS         int                `json:"mem_max_segment_s"`      // ... or when it is this long
+	MemMinSegmentS         int                `json:"mem_min_segment_s"`      // shorter segments are dropped
+	MemMaxEvents           int                `json:"mem_max_events"`         // ... or has this many events
+	MemMinEvents           int                `json:"mem_min_events"`         // segments with fewer are dropped
+	MemPersistImportance   int                `json:"mem_persist_importance"` // (2.2.40) an event this important (0-10) makes a memory
+	MemDiaryImportance     int                `json:"mem_diary_importance"`   // (2.2.40) ... this important: a note for their next diary entry
 	MemDecayDays           float64            `json:"mem_decay_days"`
 	MemSimilarityThreshold float64            `json:"mem_similarity_threshold"`
 	MemMinRelevance        float64            `json:"mem_min_relevance"`
@@ -738,6 +740,8 @@ func defaultConfig() *Config {
 		MemMinSegmentS:           0,
 		MemMaxEvents:             80,
 		MemMinEvents:             5,
+		MemPersistImportance:     5,
+		MemDiaryImportance:       3,
 		MemDecayDays:             14,
 		MemSimilarityThreshold:   0.0,
 		MemMinRelevance:          0.12,

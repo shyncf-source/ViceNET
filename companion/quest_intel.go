@@ -87,26 +87,44 @@ func runQuestIntel() {
 // intelGivers: contacts who'd text you a job (not enemies, alive, not with you right now), friends first.
 func intelGivers() []NPC {
 	var out []NPC
-	for _, ct := range contacts() {
-		n, ok := personaByKey(ct.Key)
-		if !ok || n.Deceased || n.VNID == "" || n.Following || n.Guard {
+	busy := giversWithOpenJob() // (2.2.40) read once, not once per contact
+	for _, n := range personas() {
+		if n.Following || n.Guard || busy[n.Key] {
+			continue // one job at a time from the same person
+		}
+		if r := getRelation(n.Key, "player"); !r.Contact || !giverLevelOK(relationLevel(r)) {
 			continue
 		}
-		switch ct.Level {
-		case "enemy", "stranger":
-			continue
-		}
-		busy := false
-		for _, q := range allQuests() {
-			if q.GiverKey == n.Key && (q.Status == QPending || q.Status == QInProgress || q.Status == QAccepted) {
-				busy = true // one job at a time from the same person
-			}
-		}
-		if !busy {
-			out = append(out, n)
+		out = append(out, n)
+	}
+	return out
+}
+
+// giversWithOpenJob (2.2.40): the people with a job of theirs pending, accepted or under way.
+func giversWithOpenJob() map[string]bool {
+	questMu.Lock()
+	defer questMu.Unlock()
+	out := map[string]bool{}
+	for _, q := range questByID {
+		if q.Status == QPending || q.Status == QInProgress || q.Status == QAccepted {
+			out[q.GiverKey] = true
 		}
 	}
 	return out
+}
+
+func giverLevelOK(level string) bool { return level != "enemy" && level != "stranger" }
+
+// isIntelGiver (2.2.40): the same test as intelGivers for one person (a contact who's no enemy, persistent, not
+// with you, no job of theirs out with you), without building the whole list.
+func isIntelGiver(n NPC) bool {
+	if n.Key == "" || n.VNID == "" || n.Deceased || n.Following || n.Guard {
+		return false
+	}
+	if r := getRelation(n.Key, "player"); !r.Contact || !giverLevelOK(relationLevel(r)) {
+		return false
+	}
+	return !giversWithOpenJob()[n.Key]
 }
 
 // intelQuest: IntelEngine writes one job from giverKey ("" = it picks a contact) and offers it. The quest id.

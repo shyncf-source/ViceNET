@@ -435,7 +435,12 @@ func runIntentRecovery() {
 				continue
 			}
 			if ci.Attempts == 0 && ci.State == "pending" { // its owner says the first one (at the door, on arrival)
-				continue
+				// (2.2.40) unless they've been standing with you (4 m) for a while and the owner never asked: they
+				// came to say something, so they say it (no greeting from you needed). A visit's owner keeps it.
+				if !(ci.Source != "visit" && d <= 4 && time.Since(ci.Created) > 20*time.Second && time.Since(standingWithSince(ci, d)) > 6*time.Second) {
+					continue
+				}
+				intentNote(ci, "arrived and the opening was never asked for: said now")
 			}
 			if d > 8 || p.Veh || p.Combat || ci.Attempts >= 3 || time.Since(ci.LastTry) < 12*time.Second {
 				if ci.Attempts >= 3 && time.Since(ci.LastTry) > 30*time.Second {
@@ -464,6 +469,23 @@ func runIntentRecovery() {
 			requestSpeak(P1Directed, "intent-retry", trig, 0, func(t *SpeechTurn) { npcRespondT(id, "player", trig, 1, t) })
 		}
 	}
+}
+
+// standingWithSince (2.2.40): since when the intent's speaker has been within 4 m of the player (now when not).
+var intentNearSince = map[string]time.Time{}
+
+func standingWithSince(ci *convIntent, d float64) time.Time {
+	k := intentKeyOf(ci.Live)
+	if d > 4 {
+		delete(intentNearSince, k)
+		return time.Now()
+	}
+	t, ok := intentNearSince[k]
+	if !ok {
+		t = time.Now()
+		intentNearSince[k] = t
+	}
+	return t
 }
 
 func intentRetryTrig(ci convIntent) string {

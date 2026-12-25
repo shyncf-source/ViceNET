@@ -115,7 +115,7 @@ func renderFact(f EventFact, observer string) string {
 		}
 		return fmt.Sprintf("[you overheard] %s said to %s: \"%s\"%s", capFirst(i), r, u, req)
 	}
-	t := maskUnknownNames(observer, f.Text)
+	t := maskUnknownNamesQuiet(observer, f.Text) // (2.2.40) no log line per person
 	switch {
 	case i == "you":
 		return "[you did this] " + t

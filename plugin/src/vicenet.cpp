@@ -28,7 +28,7 @@ extern "C" void* memset(void* d, int c, size_t n) {
     return r;
 }
 
-#define VN_VERSION "2.2.39"
+#define VN_VERSION "2.2.40"
 
 namespace {
 
@@ -4936,21 +4936,43 @@ void pkgClear(const Entity& p);
 //    game's own stop
 //  - every start, arrival, failure and takeover is sent to ViceNet.exe ({"t":"loco",...}) for its events
 enum : uint8_t { L_NONE = 0, L_ENTITY = 1, L_COORD = 2 };
+// (2.2.40) arrival for people who aren't companions (companions keep everything exactly as it was): each walk has an
+// arrival radius by what it's for (to a person 1.8 m, a spot 1.5 m), is aimed at a free standing spot around a
+// person (never the spot the person stands on; the game's safe spot, kept on their floor, a different spot for each
+// one walking to the same person), counts as arrived before any stall or recovery check (close enough and stopped,
+// or the spot reached), never across floors or without a clear line to the person, and once arrived the same order
+// again is ignored while they're still close (3 m: hysteresis); a walk that got too close steps back once.
 struct Loco {
     Entity p, t; Vector3 at, lastPos; uint8_t type = L_NONE, prio = 0; char owner[16] = {};
     uint32_t id = 0; float sp = 1.f, stop = 1.f; uint64_t issued = 0, started = 0, progAt = 0, until = 0; int stage = 0, reassigns = 0;
+    // (2.2.40) independent walks only
+    bool indep = false, useSpot = false, backing = false; float arrive = 0.f; Vector3 spot{}, tAt{}; int slot = 0;
+    uint64_t stillSince = 0; char restart[24] = {};
 };
 Loco g_loco[24];
 uint32_t g_locoSeq = 0;
+// (2.2.40) the last arrival of each independent walk to a person: the same order again while they're still there
+// starts nothing
+struct LocoArrived { Entity p, t; uint32_t id = 0; uint64_t at = 0; };
+LocoArrived g_locoArr[24];
 Loco* locoFind(const Entity& p) { for (auto& l : g_loco) if (l.p.valid() && l.p == p) return &l; return nullptr; }
 bool locoBusy(const Entity& p) { return locoFind(p) != nullptr; }
+inline float hdist(const Vector3& a, const Vector3& b) { float dx = a.x - b.x, dy = a.y - b.y; return __builtin_sqrtf(dx * dx + dy * dy); }
 void locoEvent(const Loco& l, const char* ev, const char* why, float d) {
     Out& o = g_out; o.reset();
     o.ch('{'); o.key("t"); o.str("loco"); o.key("id"); o.id(l.p); o.ki("req", l.id); o.key("owner"); o.str(l.owner);
     o.key("ev"); o.str(ev); o.key("why"); o.str(why ? why : ""); o.ki("d", int64_t(d));
     o.ki("type", l.type); o.ki("prio", l.prio); o.ki("re", l.reassigns);
     if (l.type == L_ENTITY) { o.key("to"); o.id(l.t); }
-    o.kf("x", l.at.x); o.kf("y", l.at.y); o.kf("z", l.at.z); o.ch('}');
+    o.kf("x", l.at.x); o.kf("y", l.at.y); o.kf("z", l.at.z);
+    if (l.indep) {  // (2.2.40) for the diagnostics
+        o.kf("arr", l.arrive); o.kf("dm", d); o.ki("slot", l.slot);
+        if (l.useSpot) { o.kf("sx", l.spot.x); o.kf("sy", l.spot.y); o.kf("sz", l.spot.z); }
+        if (l.p.valid() && ENTITY::DOES_ENTITY_EXIST(l.p)) o.kf("spd", ENTITY::GET_ENTITY_SPEED(l.p));
+        if (l.restart[0]) { o.key("rs"); o.str(l.restart); }
+        o.ki("indep", 1);
+    }
+    o.ch('}');
     sendLine();
 }
 // the game's safe spot for a person within 4 m of (x,y,z), or the spot as it is
@@ -4966,10 +4988,34 @@ Vector3 locoValid(const Vector3& c) {
     }
     return c;
 }
+// (2.2.40) a free standing spot around the person t for the walker p: toward where p comes from, turned by the
+// walker's slot (each one walking to the same person gets another side), the game's safe spot for a person, on
+// the person's floor, 1-3 m from them and not on someone else's spot. false: none found (the person's own route then).
+bool locoStandSpot(const Entity& p, const Entity& t, float r, int slot, Vector3& out) {
+    Vector3 tc = ENTITY::GET_ENTITY_COORDS(t, FALSE), pc = ENTITY::GET_ENTITY_COORDS(p, FALSE);
+    float dx = pc.x - tc.x, dy = pc.y - tc.y, l = __builtin_sqrtf(dx * dx + dy * dy);
+    if (l < 0.1f) { dx = 1.f; dy = 0.f; l = 1.f; }
+    dx /= l; dy /= l;
+    static const float kTurn[7] = {0.f, 0.7f, -0.7f, 1.4f, -1.4f, 2.2f, -2.2f};  // radians
+    for (int k = 0; k < 7; ++k) {
+        float a = kTurn[(slot + k) % 7], ca = fsin(a + 1.5707963f), sa = fsin(a);
+        Vector3 c = v3(tc.x + (dx * ca - dy * sa) * r, tc.y + (dx * sa + dy * ca) * r, tc.z);
+        Vector3 v = locoValid(c);
+        float dt = hdist(v, tc), dz = v.z - tc.z;
+        if (dt < 1.0f || dt > 3.0f || dz > 1.4f || dz < -1.4f) continue;  // not beside them, or another floor
+        bool taken = false;
+        for (auto& o : g_loco) if (o.p.valid() && !(o.p == p) && o.useSpot && hdist(o.spot, v) < 0.9f) taken = true;
+        if (taken) continue;
+        out = v;
+        return true;
+    }
+    return false;
+}
 void locoIssue(Loco& l, const Vector3* alt) {
     l.issued = GetTickCount64(); ++l.reassigns;
     if (PED::IS_PED_IN_ANY_VEHICLE(l.p, FALSE, FALSE, FALSE)) return;
     if (alt) { if (nativeOk(N_NAV_TO_COORD)) vh::invoke<void>(N_NAV_TO_COORD, l.p, *alt, l.sp); }
+    else if (l.type == L_ENTITY && l.useSpot && nativeOk(N_NAV_TO_COORD)) vh::invoke<void>(N_NAV_TO_COORD, l.p, l.spot, l.sp);  // (2.2.40)
     else if (l.type == L_ENTITY) {
         if (nativeOk(N_NAV_TO_ENTITY)) vh::invoke<void>(N_NAV_TO_ENTITY, l.p, l.t, l.sp, 0);
         else if (nativeOk(N_GO_TO_ENTITY)) TASK::TASK_GO_TO_ENTITY(l.p, l.t, -1, l.stop, l.sp);
@@ -4979,12 +5025,58 @@ void locoIssue(Loco& l, const Vector3* alt) {
     }
     PED::SET_PED_KEEP_TASK(l.p, TRUE);
 }
+// (2.2.40) aimed at a standing spot beside the person (independent walks to a person); the slot is how many others
+// are walking to the same person
+void locoAim(Loco& l, const char* why) {
+    if (!l.indep || l.type != L_ENTITY) return;
+    int others = 0;
+    for (auto& o : g_loco) if (o.p.valid() && !(o.p == l.p) && o.type == L_ENTITY && o.t == l.t) ++others;
+    l.slot = others;
+    l.tAt = ENTITY::GET_ENTITY_COORDS(l.t, FALSE);
+    l.useSpot = locoStandSpot(l.p, l.t, l.arrive > 1.6f ? l.arrive - 0.2f : 1.6f, l.slot, l.spot);
+    if (why) scpy(l.restart, why, sizeof(l.restart));
+}
+// (2.2.40) arrived at a person: within the arrival radius (more when they come fast), on their floor, with a clear
+// line to them past 1.2 m; or at their standing spot and within 3 m of them
+bool locoArrivedPerson(const Loco& l, const Vector3& cur, const Vector3& goal, float speed, float& stopAt) {
+    float h = hdist(cur, goal), dz = cur.z - goal.z;
+    stopAt = l.arrive + speed * 0.25f; if (stopAt > 2.6f) stopAt = 2.6f;
+    if (dz > 1.6f || dz < -1.6f) return false;
+    bool los = h <= 1.2f || !nativeOk(N_LOS_ENTITY) || ENTITY::HAS_ENTITY_CLEAR_LOS_TO_ENTITY(l.p, l.t, 17, FALSE);
+    if (!los) return false;
+    if (h < stopAt) return true;
+    return l.useSpot && hdist(cur, l.spot) < 0.8f && h < 3.0f;
+}
+void locoArrive(Loco& l, const char* why, float d) {
+    bool fight = PED::IS_PED_IN_COMBAT(l.p, Entity{}) || PED::IS_PED_FLEEING(l.p);
+    if (!fight && ENTITY::GET_ENTITY_SPEED(l.p) > 0.2f) clearFeet(l.p);  // only their walk: never a fight or a fear reaction
+    if (l.type == L_ENTITY && !fight && nativeOk(N_TURN_TO_FACE)) turnToFace(l.p, l.t, 2500);
+    locoEvent(l, "completed", why, d);
+    if (l.indep && l.type == L_ENTITY) {
+        LocoArrived* slot = nullptr;
+        for (auto& a : g_locoArr) if (a.p == l.p) slot = &a;
+        if (!slot) { slot = &g_locoArr[0]; for (auto& a : g_locoArr) if (a.at < slot->at) slot = &a; }
+        *slot = LocoArrived{l.p, l.t, l.id, GetTickCount64()};
+    }
+    l = Loco{};
+}
 // a request: true when it's theirs now (or already was: nothing new given to the game)
 bool locoRequest(const Entity& p, uint8_t type, const Entity& t, Vector3 at, float sp, float stop, const char* owner, uint8_t prio) {
     if (!p.valid() || !ENTITY::DOES_ENTITY_EXIST(p) || PED::IS_PED_DEAD_OR_DYING(p, TRUE)) return false;
     uint64_t now = GetTickCount64();
     if (type == L_ENTITY) { if (!t.valid() || !ENTITY::DOES_ENTITY_EXIST(t)) return false; at = ENTITY::GET_ENTITY_COORDS(t, FALSE); }
     else at = locoValid(at);
+    bool indep = !findComp(p);
+    // (2.2.40) the same order for someone who just got there and is still close (3 m, the same floor): ignored
+    if (indep && type == L_ENTITY) {
+        for (auto& a : g_locoArr) {
+            if (!(a.p == p) || !(a.t == t) || now - a.at > 120000) continue;
+            Vector3 pc = ENTITY::GET_ENTITY_COORDS(p, FALSE);
+            float h = hdist(pc, at), dz = pc.z - at.z;
+            float exitR = now - a.at < 3000 ? 5.f : 3.f;  // just arrived: a person shifting a step doesn't count
+            if (h <= exitR && dz < 1.6f && dz > -1.6f) return true;
+        }
+    }
     Loco* ex = locoFind(p);
     if (ex) {
         bool same = ex->type == type && (type == L_ENTITY ? ex->t == t : dist3(ex->at, at) < 2.f);
@@ -5004,13 +5096,23 @@ bool locoRequest(const Entity& p, uint8_t type, const Entity& t, Vector3 at, flo
     l.p = p; l.t = t; l.at = at; l.type = type; l.prio = prio; l.sp = sp; l.stop = stop; l.id = ++g_locoSeq;
     scpy(l.owner, owner, sizeof(l.owner));
     l.started = now; l.progAt = now; l.until = now + 90000; l.lastPos = ENTITY::GET_ENTITY_COORDS(p, FALSE);
+    l.indep = indep;
+    if (indep) l.arrive = type == L_ENTITY ? (stop > 1.8f ? stop : 1.8f) : (stop > 1.5f ? stop : 1.5f);
     float d = dist3(l.lastPos, at);
-    float stopNow = type == L_ENTITY ? stop + 0.3f : stop;
-    if (d <= stopNow) {  // already there
-        if (type == L_ENTITY && nativeOk(N_TURN_TO_FACE)) turnToFace(p, t, 2500);
-        locoEvent(l, "completed", "already there", d);
-        l = Loco{};
-        return true;
+    if (indep) {
+        float h = hdist(l.lastPos, at), dz = l.lastPos.z - at.z;
+        bool here = h <= l.arrive + (type == L_ENTITY ? 0.3f : 0.f) && dz < 1.6f && dz > -1.6f;
+        if (here && type == L_ENTITY && h > 1.2f && nativeOk(N_LOS_ENTITY) && !ENTITY::HAS_ENTITY_CLEAR_LOS_TO_ENTITY(p, t, 17, FALSE)) here = false;
+        if (here) { locoArrive(l, "already there", h); return true; }
+        locoAim(l, nullptr);
+    } else {
+        float stopNow = type == L_ENTITY ? stop + 0.3f : stop;
+        if (d <= stopNow) {  // already there
+            if (type == L_ENTITY && nativeOk(N_TURN_TO_FACE)) turnToFace(p, t, 2500);
+            locoEvent(l, "completed", "already there", d);
+            l = Loco{};
+            return true;
+        }
     }
     locoIssue(l, nullptr);
     locoEvent(l, "started", "", d);
@@ -5019,17 +5121,87 @@ bool locoRequest(const Entity& p, uint8_t type, const Entity& t, Vector3 at, flo
 void locoCancel(const Entity& p, const char* why) {
     for (auto& l : g_loco) if (l.p.valid() && (l.p == p || (l.type == L_ENTITY && l.t == p))) { if (why) locoEvent(l, "cancelled", why, 0.f); l = Loco{}; }
 }
+// (2.2.40) an independent walk's tick: arrival first, then the walk itself (re-aim, staged recovery)
+void locoTickIndep(Loco& l, uint64_t now, const Vector3& cur, const Vector3& goal, float speed) {
+    float h = hdist(cur, goal), dz = cur.z - goal.z;
+    bool sameFloor = dz < 1.6f && dz > -1.6f;
+    if (l.backing) {  // stepping back out of someone's space: done when there, stopped, or after 3 s
+        if (hdist(cur, l.spot) < 0.6f || (now - l.issued > 1200 && speed < 0.3f) || now > l.until) locoArrive(l, "stepped back out of their space", h);
+        return;
+    }
+    if (speed < 0.3f) { if (!l.stillSince) l.stillSince = now; } else l.stillSince = 0;
+    bool still = l.stillSince && now - l.stillSince > 1500;
+    if (l.type == L_ENTITY) {
+        float stopAt;
+        if (sameFloor && h < 0.9f) {  // walked right into them: stopped, then one step back to a free spot
+            bool fight = PED::IS_PED_IN_COMBAT(l.p, Entity{}) || PED::IS_PED_FLEEING(l.p);
+            Vector3 back;
+            if (!fight && locoStandSpot(l.p, l.t, 1.6f, l.slot, back) && nativeOk(N_NAV_TO_COORD)) {
+                clearFeet(l.p);
+                l.spot = back; l.useSpot = true; l.backing = true; l.until = now + 3000; l.issued = now;
+                vh::invoke<void>(N_NAV_TO_COORD, l.p, back, 1.0f);
+                return;
+            }
+            locoArrive(l, "right beside them", h);
+            return;
+        }
+        if (locoArrivedPerson(l, cur, goal, speed, stopAt)) { locoArrive(l, "", h); return; }
+        // close enough and stopped (a car, a table, a crowd between them): that's arriving, not being stuck
+        if (still && sameFloor && h < 3.2f && (h <= 1.2f || !nativeOk(N_LOS_ENTITY) || ENTITY::HAS_ENTITY_CLEAR_LOS_TO_ENTITY(l.p, l.t, 17, FALSE))) {
+            locoArrive(l, "close enough (stopped)", h);
+            return;
+        }
+        // the person moved on (3 m): a new standing spot near where they are now, at most every 2.5 s
+        if (hdist(goal, l.tAt) > 3.f && now - l.issued > 2500) { l.at = goal; locoAim(l, "they moved on"); locoIssue(l, nullptr); return; }
+    } else {
+        if (sameFloor && h < l.arrive) { locoArrive(l, "", h); return; }
+        if (still && sameFloor && h < 2.0f) { locoArrive(l, "close enough (stopped)", h); return; }
+    }
+    // progress: actually moving (1 m since the last mark), not just getting closer in a straight line
+    if (dist3(cur, l.lastPos) > 1.f) { l.lastPos = cur; l.progAt = now; if (l.stage) l.stage = 0; l.until = now + 90000; }
+    uint64_t stall = now - l.progAt;
+    if (stall > 20000) { locoEvent(l, "failed", sameFloor ? "unreachable: no progress for 20 s" : "unreachable: another floor", h); l = Loco{}; return; }
+    if (stall > 12000 && l.stage < 3) {  // another way in: another standing spot (a person) or a spot beside it
+        l.stage = 3;
+        if (l.type == L_ENTITY) {
+            l.slot += 1;
+            Vector3 s2;
+            if (locoStandSpot(l.p, l.t, l.arrive > 1.6f ? l.arrive - 0.2f : 1.6f, l.slot, s2)) { l.spot = s2; l.useSpot = true; }
+            scpy(l.restart, "another side", sizeof(l.restart));
+            locoIssue(l, nullptr);
+        } else {
+            Vector3 a = goal, toward = v3(cur.x - goal.x, cur.y - goal.y, 0.f);
+            float tl = __builtin_sqrtf(toward.x * toward.x + toward.y * toward.y); if (tl < 0.1f) tl = 0.1f;
+            float side = (l.reassigns % 2) ? 1.f : -1.f;
+            a.x += (-toward.y / tl) * 1.8f * side + toward.x / tl * 1.2f; a.y += (toward.x / tl) * 1.8f * side + toward.y / tl * 1.2f;
+            a = locoValid(a);
+            scpy(l.restart, "a spot beside it", sizeof(l.restart));
+            locoIssue(l, &a);
+        }
+        locoEvent(l, "recovery", l.restart, h);
+        return;
+    }
+    if (stall > 6000 && l.stage < 2 && now - l.issued > 8000) {
+        l.stage = 2; scpy(l.restart, "no progress", sizeof(l.restart));
+        locoIssue(l, nullptr);
+        locoEvent(l, "recovery", "the route asked for again", h);
+        return;
+    }
+    if (stall > 3000 && l.stage < 1) l.stage = 1;  // waiting: the game may be planning or stepping round someone
+}
 void locoTick(uint64_t now) {
     for (auto& l : g_loco) {
         if (!l.p.valid()) continue;
         if (!ENTITY::DOES_ENTITY_EXIST(l.p) || PED::IS_PED_DEAD_OR_DYING(l.p, TRUE)) { l = Loco{}; continue; }
         if (PED::IS_PED_IN_ANY_VEHICLE(l.p, FALSE, FALSE, FALSE)) { locoEvent(l, "cancelled", "in a vehicle", 0.f); l = Loco{}; continue; }
         if (l.type == L_ENTITY && (!ENTITY::DOES_ENTITY_EXIST(l.t) || PED::IS_PED_DEAD_OR_DYING(l.t, TRUE))) { locoEvent(l, "failed", "the one they were going to is gone", 0.f); l = Loco{}; continue; }
-        if (now > l.until) { locoEvent(l, "failed", "timed out", 0.f); l = Loco{}; continue; }
+        if (now > l.until && !l.backing) { locoEvent(l, "failed", "timed out", 0.f); l = Loco{}; continue; }
         Vector3 cur = ENTITY::GET_ENTITY_COORDS(l.p, FALSE);
         Vector3 goal = l.type == L_ENTITY ? ENTITY::GET_ENTITY_COORDS(l.t, FALSE) : l.at;
-        float d = dist3(cur, goal);
         float speed = ENTITY::GET_ENTITY_SPEED(l.p);
+        if (l.indep) { locoTickIndep(l, now, cur, goal, speed); continue; }  // (2.2.40)
+        // ---- a companion's walk: exactly as before
+        float d = dist3(cur, goal);
         float stopAt = l.stop;
         if (l.type == L_ENTITY) { stopAt = 1.6f + speed * 0.25f; if (l.stop > stopAt) stopAt = l.stop; if (stopAt > 2.6f && l.stop <= 2.6f) stopAt = 2.6f; }
         if (d < stopAt) {
@@ -5043,12 +5215,8 @@ void locoTick(uint64_t now) {
         }
         // the one they walk to moved on: asked again toward where they are now (at most every 2.5 s)
         if (l.type == L_ENTITY && dist3(goal, l.at) > 3.f && now - l.issued > 2500) { l.at = goal; locoIssue(l, nullptr); continue; }
-        // (2.2.38) someone who isn't a companion (companions keep exactly the behaviour above and below): a long walk
-        // that's still making progress never times out at 90 s (a 200 m walk takes longer), and the route is asked
-        // for again at most every 8 s
-        bool indep = !findComp(l.p);
         // progress: actually moving (1 m since the last mark), not just getting closer in a straight line
-        if (dist3(cur, l.lastPos) > 1.f) { l.lastPos = cur; l.progAt = now; if (l.stage) l.stage = 0; if (indep) l.until = now + 90000; }
+        if (dist3(cur, l.lastPos) > 1.f) { l.lastPos = cur; l.progAt = now; if (l.stage) l.stage = 0; }
         uint64_t stall = now - l.progAt;
         if (stall > 20000) { locoEvent(l, "failed", "no progress for 20 s", d); l = Loco{}; continue; }
         if (stall > 12000 && l.stage < 3) {  // another way in: a spot beside the goal
@@ -5062,7 +5230,7 @@ void locoTick(uint64_t now) {
             locoEvent(l, "recovery", "a spot beside it", d);
             continue;
         }
-        if (stall > 6000 && l.stage < 2 && (!indep || now - l.issued > 8000)) { l.stage = 2; locoIssue(l, nullptr); locoEvent(l, "recovery", "the route asked for again", d); continue; }
+        if (stall > 6000 && l.stage < 2) { l.stage = 2; locoIssue(l, nullptr); locoEvent(l, "recovery", "the route asked for again", d); continue; }
         if (stall > 3000 && l.stage < 1) l.stage = 1;  // waiting: the game may be planning or stepping round someone
     }
 }
@@ -5119,7 +5287,10 @@ void spaceTick(uint64_t now) {
         clearFeet(s.p);
         if (nativeOk(N_TURN_TO_FACE)) turnToFace(s.p, me, 3000);
         s.stopAt = now;
-        if (Loco* l = locoFind(s.p)) { locoEvent(*l, "completed", "stopped short of you", 1.8f); *l = Loco{}; }  // their walk over is done
+        if (Loco* l = locoFind(s.p)) {  // their walk over is done
+            if (l->indep) locoArrive(*l, "stopped short of you", 1.8f);  // (2.2.40) recorded: the same order again is ignored
+            else { locoEvent(*l, "completed", "stopped short of you", 1.8f); *l = Loco{}; }
+        }
     }
 }
 void apprTick() {  // (2.2.26) the locomotion controller's tick (every 400 ms), and personal space
@@ -11855,6 +12026,7 @@ void purgeEnt(const Entity& p) {
     for (auto& x : g_chase) if (same(x.ped)) x = Chaser{};
     for (auto& x : g_inside) if (same(x.ped)) x = Inside{};
     for (auto& x : g_loco) if (same(x.p) || same(x.t)) x = Loco{};
+    for (auto& x : g_locoArr) if (same(x.p) || same(x.t)) x = LocoArrived{};  // (2.2.40)
     for (auto& x : g_pkg) if (same(x.ped) || same(x.target)) x = Pkg{};
     for (auto& x : g_settle) if (same(x.e)) x = Settle{};
 }
