@@ -1,5 +1,52 @@
 # ViceNet changelog
 
+## 2.2.40
+
+**Replies to you were held up for minutes (a 2.2.39 regression).** The "ask you for help in person" check added in 2.2.39 rebuilt the whole contact list from a copy of every person in your save, once per contact, for every rule of every action, for each person you spoke to. With a big save one reply took minutes: in the 2.2.39 log, "hey" to Enrique waited from 08:07:54 to 08:10:04, and "hello" to Rafael was never answered. It now checks only the person in front of you, and the person store is read in place. The same check on a test save of 1,500 people went from about 13 seconds to under 0.1 seconds.
+
+**Memories only for things that matter.** Before anything goes to the memory model, every event now gets an importance from 0 to 10 for each person who was there. No AI call is used to decide.
+- **0, ignored:** greetings, thanks, goodbyes, acknowledgements, standing near someone, schedules and arrivals, weather, traffic, movement and packages.
+- **1-2, short-term only:** ordinary talk and minor requests stay in the conversation history, which is used for what's said next.
+- **3-4, diary notes:** used when they next write a diary entry, with no memory call. A diary is still written only when something meaningful happened.
+- **5 and up, a memory:** names given, promises, money and gifts, personal facts, jobs, favours, threats, romance, fights, quest steps and outcomes, deaths. "Remember this" is always kept.
+- Overheard talk counts three lower than for the people in it. Witnessed violence counts in full.
+- Someone who only saw or heard something significant gets the plain record of it, from the 2.2.39 attribution, as their memory, without a memory call. Only the people it happened to get a written memory. The same event never makes two memories for one person.
+- Stretches already queued are checked again before their call, so the old backlog isn't processed.
+- The memory writer is told not to guess at anyone's intentions or invent things that weren't said or done.
+- Settings → Memory: the importance needed for a memory (default 5) and for a diary note (default 3).
+
+**The player first.** Memory, diary and bio calls for people nobody's talking to wait while a reply to you is being made (bounded, at most 20-30 s). Your reply never waits for them.
+
+**Every line you say to someone is tracked.** It stays open until they answer, until it's legitimately over (they're gone, too far, in a fight), or until you say something newer. If an answer didn't come for a reason that passes (an AI error, the game not answering for a moment, the line replaced, an empty reply), it's tried once more by itself. The reason is kept for every one that never came.
+
+**Lines not said aren't recorded as said.** "Much the same as was just said" is now checked before the line goes into the conversation history. Before, the line was recorded and then dropped.
+
+**Name checks for memories are quiet and cheaper.** The "doesn't know X" name check ran for everyone near every schedule or arrival event and wrote hundreds of log lines a second. It no longer runs for events that make no memory, writes nothing to the log on the memory side, and no longer copies every person in the save for each line.
+
+**Arrival for people walking somewhere** (everyone but companions, whose movement is unchanged):
+- Each walk has an arrival radius by what it's for: 1.8 m (6 ft) to a person, 1.5 m (5 ft) to a spot.
+- A walk to a person is aimed at a free standing spot beside them, never the spot they stand on. It's the game's safe spot for a person (GET_SAFE_COORD_FOR_PED), on their floor and 1 to 3 m (3 to 10 ft) from them. Each person walking to the same one gets a different side.
+- Arrival is checked before any stall or recovery. Close enough and stopped counts as arrived (a car, a table or a crowd in between): 3.2 m (10 ft) from a person, with a clear line to them; 2 m (7 ft) from a spot.
+- Never on another floor (more than 1.6 m / 5 ft of height apart), and never without a clear line to the person beyond 1.2 m (4 ft).
+- Someone who walked right into the person is stopped and takes one step back to a free spot.
+- Once someone has arrived, the same order again is ignored while they're still close: 3 m (10 ft), or 5 m (16 ft) in the first 3 seconds. A small step by you doesn't start them walking again.
+- The person moving on more than 3 m (10 ft) gets a new standing spot, at most every 2.5 s.
+- An unreachable destination fails after 20 s with no progress ("unreachable"). There are no teleports, and collision is never turned off.
+- Arriving stops only their walk, never a fight or a fear reaction.
+- ViceNet.exe ignores stale reports from an older walk, and counts an arrival reported twice once.
+- Someone who came to say something and has been standing with you (4 m, 13 ft) for a while says it, even if the part that brought them never asked for the line. A visit's own arrival line is unchanged.
+
+**Dashboard.**
+- Debug → Context & tokens:
+  - Memory eligibility: counters, the latest decisions (event, importance, decision, why, witnesses, memory call or not, memories made), and an opt-in cleanup of old memories that only record a greeting. The cleanup shows a dry run first; memories it sets aside are kept on file and can be restored.
+  - "Your lines and their answers".
+- Locomotion: every walk's request, owner, state, distance to the target and to the standing spot, arrival radius, speed, re-aims, arrival, the line still to be said, and why they haven't stopped.
+
+**What wasn't changed, and native findings.**
+- Companion movement isn't changed: formation, breadcrumbs, route recovery, doorways, driving and following.
+- The native map in build 1.0.2.1 names the two route natives ViceNet uses (0x42DF04CF8F2D2B40, 0xE2890029CD45BC3A) differently from VIper's table. VIper's table has them as nav-to tasks; the map's guessed names call them shark-circle tasks. Their last argument isn't documented, so no stopping range is set through them. Arrival is ViceNet's own check, as above.
+- TASK_GO_TO_ENTITY has a documented stopping distance and is still the fallback.
+
 ## 2.2.39
 
 **Fixed from 2.2.38:** "Asked for help in person" could never trigger. The rule behind RequestAssistance read a value that was never set, so the action was never offered. It's set now.

@@ -8,6 +8,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"sort"
 	"strings"
@@ -32,7 +33,20 @@ type locoState struct {
 	At       time.Time `json:"at"`
 	Started  time.Time `json:"started"`
 	Recovery int       `json:"recoveries"`
+	// (2.2.40) arrival (independent walks: everyone but companions)
+	Independent   bool        `json:"independent,omitempty"`
+	ArrivalRadius float64     `json:"arrival_radius_m,omitempty"`
+	Spot          *[3]float64 `json:"standing_spot,omitempty"`
+	Slot          int         `json:"slot,omitempty"`
+	Speed         float64     `json:"speed,omitempty"`
+	Restart       string      `json:"restart_reason,omitempty"`
+	Arrived       bool        `json:"arrival_detected"`
+	Acked         bool        `json:"completion_acknowledged"`
+	Stale         int         `json:"stale_updates_rejected,omitempty"`
+	Duplicates    int         `json:"duplicate_arrivals_ignored,omitempty"`
 }
+
+var locoStaleTotal, locoDupTotal int
 
 var (
 	locoMu    sync.Mutex
@@ -42,9 +56,11 @@ var (
 
 func onLoco(line []byte) {
 	var m struct {
-		ID, Owner, Ev, Why, To string
-		Req, D, Type, Prio, Re int
-		X, Y, Z                float64
+		ID, Owner, Ev, Why, To, Rs   string
+		Req, D, Type, Prio, Re, Slot int
+		Indep                        int
+		X, Y, Z, Arr, Dm, Sx, Sy, Sz float64
+		Spd                          float64
 	}
 	if json.Unmarshal(line, &m) != nil || m.ID == "" {
 		return
@@ -52,11 +68,41 @@ func onLoco(line []byte) {
 	now := time.Now()
 	locoMu.Lock()
 	st := locoLast[m.ID]
+	// (2.2.40) a report from an older walk of theirs (a newer one already started) is stale: not taken. A walk's
+	// arrival reported twice counts once.
+	if st != nil && m.Req < st.Req && m.Ev != "started" && now.Sub(st.Started) < 10*time.Minute {
+		st.Stale++
+		locoStaleTotal++
+		locoMu.Unlock()
+		return
+	}
+	if st != nil && m.Req == st.Req && m.Ev == "completed" && st.State == "completed" {
+		st.Duplicates++
+		locoDupTotal++
+		locoMu.Unlock()
+		return
+	}
 	if st == nil || st.Req != m.Req || m.Ev == "started" { // a new walk (ViceNet.asi numbers them from 1 again after a restart)
+		old := st
 		st = &locoState{ID: m.ID, Req: m.Req, Started: now}
+		if old != nil {
+			st.Stale, st.Duplicates = old.Stale, old.Duplicates
+		}
 		locoLast[m.ID] = st
 	}
 	st.Name, st.Owner, st.State, st.Why, st.D, st.To, st.Prio, st.Re, st.X, st.Y, st.Z, st.At = npcName(m.ID), m.Owner, m.Ev, m.Why, m.D, m.To, m.Prio, m.Re, m.X, m.Y, m.Z, now
+	if m.Indep != 0 {
+		st.Independent, st.ArrivalRadius, st.Slot, st.Speed = true, m.Arr, m.Slot, m.Spd
+		if m.Sx != 0 || m.Sy != 0 {
+			st.Spot = &[3]float64{m.Sx, m.Sy, m.Sz}
+		}
+		if m.Rs != "" {
+			st.Restart = m.Rs
+		}
+	}
+	if m.Ev == "completed" {
+		st.Arrived, st.Acked = true, true
+	}
 	if m.Ev == "recovery" {
 		st.Recovery++
 	}
@@ -255,8 +301,64 @@ func webLocomotion(mux *http.ServeMux) {
 		for _, v := range locoLast {
 			out = append(out, *v)
 		}
+		stale, dup := locoStaleTotal, locoDupTotal
 		locoMu.Unlock()
 		sort.Slice(out, func(i, j int) bool { return out[i].At.After(out[j].At) })
+		// (2.2.40) live distances, why someone hasn't stopped, and whether they arrived with something still unsaid
+		type walkView struct {
+			locoState
+			TargetDist  *float64 `json:"distance_to_target_m,omitempty"`
+			SpotDist    *float64 `json:"distance_to_spot_m,omitempty"`
+			NotStopped  string   `json:"not_stopped_why,omitempty"`
+			Intent      string   `json:"pending_intent,omitempty"`
+			ArrivedMute bool     `json:"arrived_not_said"`
+		}
+		var views []walkView
+		ws := currentWorld()
+		for _, v := range out {
+			wv := walkView{locoState: v}
+			if ws != nil {
+				if p, ok := ws.ped(v.ID); ok {
+					tx, ty, tz, have := v.X, v.Y, v.Z, true
+					if v.To != "" {
+						if v.To == ws.Player.ID {
+							tx, ty, tz = ws.Player.X, ws.Player.Y, ws.Player.Z
+						} else if t, ok := ws.ped(v.To); ok {
+							tx, ty, tz = t.X, t.Y, t.Z
+						} else {
+							have = false
+						}
+					}
+					if have {
+						d := math.Round(math.Hypot(p.X-tx, p.Y-ty)*10) / 10
+						wv.TargetDist = &d
+						if v.State == "started" || v.State == "recovery" {
+							switch {
+							case math.Abs(p.Z-tz) > 1.6:
+								wv.NotStopped = "on another floor than where they're going"
+							case v.ArrivalRadius > 0 && d > v.ArrivalRadius:
+								wv.NotStopped = fmt.Sprintf("still %.1f m off (arrives within %.1f m)", d, v.ArrivalRadius)
+							default:
+								wv.NotStopped = "within range: the arrival check runs next tick (or no clear line to them)"
+							}
+						}
+					}
+					if v.Spot != nil {
+						d := math.Round(math.Hypot(p.X-v.Spot[0], p.Y-v.Spot[1])*10) / 10
+						wv.SpotDist = &d
+					}
+				}
+			}
+			tgt := "player"
+			if v.To != "" && (ws == nil || v.To != ws.Player.ID) {
+				tgt = v.To
+			}
+			if ci, ok := openIntent(v.ID); ok && ci.DeliveredAt.IsZero() && (ci.Target == tgt || ci.Target == "player" && tgt == "player") {
+				wv.Intent = firstNonEmpty(ci.Reason, ci.Topic, ci.Source) + " (" + ci.State + ")"
+				wv.ArrivedMute = v.State == "completed" && time.Since(v.At) > 10*time.Second
+			}
+			views = append(views, wv)
+		}
 		compNavMu.Lock()
 		var cn []compNavState
 		for _, v := range compNav {
@@ -266,7 +368,7 @@ func webLocomotion(mux *http.ServeMux) {
 		}
 		compNavMu.Unlock()
 		sort.Slice(cn, func(i, j int) bool { return cn[i].Name < cn[j].Name })
-		writeJSON(w, map[string]any{"walks": out, "companions": cn, "introductions": introSnapshot(), "routing": talkRouteLog(), "routes": routeRecords()})
+		writeJSON(w, map[string]any{"walks": views, "stale_updates_rejected": stale, "duplicate_arrivals_ignored": dup, "companions": cn, "introductions": introSnapshot(), "routing": talkRouteLog(), "routes": routeRecords()})
 	})
 }
 

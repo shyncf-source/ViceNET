@@ -164,6 +164,9 @@ func ensureQuickBio(id string, wait time.Duration) {
 			if x := npcSnapshot(n.Key); x.Quick != nil || x.Bio != nil {
 				return // written meanwhile
 			}
+			if wait == 0 && replyTo() != id && replyTo() != n.Key {
+				waitPlayerFirst(20 * time.Second) // (2.2.40) a bio nobody waits for doesn't go alongside your reply
+			}
 			if err := writeQuickBio(id); err != nil {
 				logf("quick bio for %s: %v", n.Name, err)
 				qbMu.Lock()

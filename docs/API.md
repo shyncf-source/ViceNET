@@ -557,6 +557,27 @@ POST /api/v1/quests
 | `standing_close` event | event bus | Short-lived. Data: `distance`, `threat` (1-5, also the importance). Actors: who's standing close, then the person. |
 | `SetPace` action | removed | The pace is set with `/pace` or the menus. |
 
+## What 2.2.40 added
+
+- `GET /api/v1/memory/eligibility`: memory eligibility. Returns:
+  - `stats`: memories generated, plain records, insignificant events rejected, witness entries rejected, duplicates prevented, deferred to diary, memory calls avoided, queued jobs purged, background waits for the player, and rejected by type.
+  - `recent`: the latest 100 decisions. Each has the event, its type, the importance, the decision (`rejected` / `diary` / `queued` / `memory` / `plain_record`), the reason, the witnesses, the people it was kept for, whether a memory call was made, and the memories made.
+  - `thresholds`, `pending_observations`, `diary_notes_waiting` and `player_reply_pending`.
+- `GET /api/v1/memory/cleanup`: a dry run listing old segment memories that only record a greeting or nothing happening.
+- `POST /api/v1/memory/cleanup`:
+  - `{"apply":true}` sets those memories aside. They're kept on file and marked unused.
+  - `{"restore":true}` puts them back.
+- `GET /api/v1/dialogue/player_replies`: every line you said to someone. Each has its status (`pending` / `delivered` / `failed` / `cancelled` / `superseded`), the reason when there was no answer, the number of tries and how long it took.
+- `GET /api/v1/locomotion`: each walk now also has:
+  - `independent`, `arrival_radius_m`, `standing_spot`, `slot`, `speed` and `restart_reason`;
+  - `arrival_detected` and `completion_acknowledged`;
+  - `distance_to_target_m` and `distance_to_spot_m`;
+  - `not_stopped_why`, `pending_intent` and `arrived_not_said`.
+  
+  The top level adds `stale_updates_rejected` and `duplicate_arrivals_ignored`.
+- Settings: `mem_persist_importance` (default 5) and `mem_diary_importance` (default 3).
+- Loco reports from ViceNet.asi (`{"t":"loco"}`) carry, for independent walks, `arr`, `dm`, `slot`, `sx`/`sy`/`sz`, `spd`, `rs` and `indep`.
+
 ## What 2.2.39 added
 
 - **Settings:** `retr_w_explicit`, `retr_w_request`, `retr_w_conversation`, `retr_w_entity`, `retr_w_commitment`, `retr_w_state`, `retr_convo_lines`, `retr_required_at`, `retr_min_score`, `retr_relative_cut`, `retr_cap_simple|ambient|standard|task|complex`, `retr_bias` (a map of action name to number, replaced whole on save) and `companion_casual_quests`.

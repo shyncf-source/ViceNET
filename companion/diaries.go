@@ -161,6 +161,17 @@ func diaryFor(n NPC) {
 		prev = truncate(n.Diary[len(n.Diary)-1].Text, 500)
 	}
 	situation := "What happened since their last entry (their own memories):\n" + strings.Join(lines, "\n")
+	// (2.2.40) the smaller things kept since (diary notes, no memory of their own): background for the entry
+	notes := diaryNotesOf(n.Key)
+	if len(notes) > 0 {
+		var nl []string
+		for _, x := range notes {
+			nl = append(nl, "- "+truncate(x.Text, 200))
+		}
+		situation += "\n\nSmaller things since then (only if they fit; don't make more of them than they were):\n" + strings.Join(nl, "\n")
+	}
+	notesUpTo := time.Now()
+	waitPlayerFirst(30 * time.Second) // (2.2.40) never alongside a reply to the player
 	if prev != "" {
 		situation += "\n\nTheir last entry (don't repeat it; carry on from it):\n" + prev
 	}
@@ -177,6 +188,7 @@ func diaryFor(n NPC) {
 			x.DiaryUpTo = upto
 		}
 	})
+	clearDiaryNotes(n.Key, notesUpTo)
 }
 
 // (2.2.38) refreshPublic is retired: it was a second AI call after every diary entry to rewrite the public profile.

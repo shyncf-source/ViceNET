@@ -71,6 +71,7 @@ func ensureBio(id string) {
 		for i := 0; i < 60 && dialogueBusy(); i++ {
 			time.Sleep(500 * time.Millisecond)
 		}
+		waitPlayerFirst(30 * time.Second) // (2.2.40) and not alongside a reply to the player
 		if _, err := generateBio(id, ""); err != nil {
 			logf("bio for %s: %v", n.Name, err)
 		}

@@ -75,10 +75,10 @@ func canAskInPerson(p Ped, n NPC, s *Snapshot) bool {
 	if comp {
 		return true // (2.2.39) a companion's small thing (companionCasualOK checked it)
 	}
-	for _, g := range intelGivers() { // a contact who's no enemy and has no job of theirs out with the player
-		if g.Key == n.Key {
-			return true
-		}
+	// a contact who's no enemy and has no job of theirs out with the player; (2.2.40) checked for this one person
+	// (the whole list was built for every rule of every action, for everyone you spoke to)
+	if x, ok := personaByKey(n.Key); ok {
+		return isIntelGiver(x)
 	}
 	return false
 }

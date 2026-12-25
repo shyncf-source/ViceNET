@@ -307,10 +307,24 @@ func avatarFor(id string) string {
 }
 
 func personaByKey(key string) (NPC, bool) {
-	for _, n := range allNPCs() {
-		if n.Key == key {
-			return n, true
+	// (2.2.40) straight from the store by its key: it copied every NPC in the save for each call (with a big save,
+	// the RequestAssistance check made through it held a reply to you for minutes)
+	if key == "" {
+		return NPC{}, false
+	}
+	npcMu.Lock()
+	defer npcMu.Unlock()
+	if n := npcs[key]; n != nil && n.Key == key {
+		return *n, true
+	}
+	var best *NPC
+	for _, n := range npcs {
+		if n.Key == key && (best == nil || n.LastSeen.After(best.LastSeen)) {
+			best = n
 		}
+	}
+	if best != nil {
+		return *best, true
 	}
 	return NPC{}, false
 }

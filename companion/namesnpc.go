@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -392,6 +393,31 @@ func maskUnknownNames(speaker, text string) string {
 // is dropped ("Hey Tiana, ..." → "Hey, ...", "..., Tiana?" → "...?"), and anywhere else in the line it becomes
 // "you". Talking ABOUT someone they don't know: a description ("that guy", "that woman") as before.
 func naturalizeUnknownReferences(speaker, recipient, text string) string {
+	return naturalizeRefs(speaker, recipient, text, false)
+}
+
+// maskUnknownNamesQuiet (2.2.40): the same for a memory's record of an event (nothing written to the log: it ran
+// for everyone who saw anything, and filled the log with hundreds of lines a second)
+func maskUnknownNamesQuiet(observer, text string) string {
+	return naturalizeRefs(observer, "", text, true)
+}
+
+// npcsNamedIn (2.2.40): the people whose first name is in the text, newest seen first (read in place: the whole
+// store isn't copied for every line any more).
+func npcsNamedIn(text string) []NPC {
+	npcMu.Lock()
+	var out []NPC
+	for _, n := range npcs {
+		if f := strings.Fields(n.Name); len(f) > 0 && len(f[0]) >= 3 && strings.Contains(text, f[0]) {
+			out = append(out, *n)
+		}
+	}
+	npcMu.Unlock()
+	sort.Slice(out, func(i, j int) bool { return out[i].LastSeen.After(out[j].LastSeen) })
+	return out
+}
+
+func naturalizeRefs(speaker, recipient, text string, quiet bool) string {
 	if speaker == "" || speaker == "player" || strings.TrimSpace(text) == "" {
 		return text
 	}
@@ -411,12 +437,7 @@ func naturalizeUnknownReferences(speaker, recipient, text string) string {
 	addParts(self.First + " " + self.Last + " " + self.Nickname)
 	addParts(playerName())
 	// only the people whose first name is in the line at all (checking everyone ViceNet knows, every line, was slow)
-	var cands []NPC
-	for _, n := range allNPCs() {
-		if f := strings.Fields(n.Name); len(f) > 0 && len(f[0]) >= 3 && strings.Contains(text, f[0]) {
-			cands = append(cands, n)
-		}
-	}
+	cands := npcsNamedIn(text)
 	if len(cands) == 0 {
 		return text
 	}
@@ -464,11 +485,16 @@ func naturalizeUnknownReferences(speaker, recipient, text string) string {
 		pat := `\b` + regexp.QuoteMeta(name) + `\b`
 		if recipient != "" && (n.ID == recipient || n.Key == relKey(recipient)) {
 			text = addressedNameOut(text, name)
+			if quiet {
+				continue
+			}
 			docWrite("guardrail", fmt.Sprintf("%s doesn't know the name of %s, who they're talking to: the name was left out", npcName(speaker), name))
 			continue
 		}
 		text = regexp.MustCompile(pat).ReplaceAllString(text, who)
-		docWrite("guardrail", fmt.Sprintf("%s doesn't know %s: their name in the line became %q", npcName(speaker), name, who))
+		if !quiet {
+			docWrite("guardrail", fmt.Sprintf("%s doesn't know %s: their name in the line became %q", npcName(speaker), name, who))
+		}
 	}
 	return text
 }
