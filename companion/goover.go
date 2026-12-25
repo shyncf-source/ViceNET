@@ -24,6 +24,9 @@ var (
 	peopleRefs   = map[string]map[string]string{} // viewer entity -> P1.. -> ped entity
 )
 
+// goTalkWhyRe (2.2.36): a GoOver "why" that means going over to say something (not just to look).
+var goTalkWhyRe = regexp.MustCompile(`(?i)\b(ask|tell|talk|say|speak|warn|offer|apolog|thank|confront|invite|flirt|chat|greet|introduce|propose|explain|let (him|her|them) know|complain|threaten|beg|request|remind)`)
+
 type goTarget struct {
 	ped     string // a person (followed as they move)
 	label   string
@@ -68,7 +71,9 @@ func goOverAction() *ActionDef {
 				goOverDetour(n)
 			}
 			pace := map[bool]string{true: "run", false: "walk"}[run]
-			if t.ped != "" {
+			if t.ped == "player" {
+				sendCmd("ACT", "approach", n.ID, noID, pace) // (2.2.36) the locomotion controller follows you
+			} else if t.ped != "" {
 				sendCmd("ACT", "approach", n.ID, t.ped, pace)
 			} else {
 				arg := fmt.Sprintf("%.1f,%.1f,%.1f", t.x, t.y, t.z)
@@ -78,6 +83,12 @@ func goOverAction() *ActionDef {
 				sendCmd("ACT", "goto", n.ID, noID, arg)
 			}
 			docWrite("action", fmt.Sprintf("%s goes over to %s (%.0f m, %s)", n.Name, t.label, d, pace))
+			// (2.2.36) going over to SAY something to a person (ask, tell, warn, offer...): a conversation intent,
+			// kept until it's said; going over to look at something can stay silent
+			if t.ped != "" && why != "" && goTalkWhyRe.MatchString(why) {
+				registerIntent(convIntent{Live: n.ID, Target: t.ped, Source: "goover", Reason: why, Topic: why, Required: true,
+					Opening: "(You went over to " + t.label + " to " + why + ". Say it to them now, in your own words.)"})
+			}
 			go goOverArrive(n.Key, n.ID, t, why)
 			return fmt.Sprintf("%s %ss over to %s", n.Name, pace, t.label)
 		}}
@@ -98,7 +109,8 @@ func resolveGoTarget(s *Snapshot, n NPC, me Ped, want string) (goTarget, bool) {
 	up := strings.ToUpper(w)
 	// (2.1.32) the player by name ("Jason", "the player"): Fabienne's GoOver to Jason found "nobody like Jason around"
 	if lw == "player" || lw == "the player" || (playerFirstName() != "" && (strings.EqualFold(w, playerFirstName()) || strings.EqualFold(w, playerName()))) {
-		return goTarget{label: playerName(), x: s.Player.X, y: s.Player.Y, z: s.Player.Z}, true
+		// (2.2.36) the player as a moving target (followed as you move), not the spot you stood on
+		return goTarget{ped: "player", label: playerName(), x: s.Player.X, y: s.Player.Y, z: s.Player.Z}, true
 	}
 	if len(up) >= 2 && up[0] == 'P' && up[1] >= '0' && up[1] <= '9' {
 		peopleRefMu.Lock()
@@ -244,7 +256,9 @@ func goOverArrive(key, id string, t goTarget, why string) {
 			return
 		}
 		tx, ty, reach := t.x, t.y, 3.5
-		if t.ped != "" {
+		if t.ped == "player" {
+			tx, ty = s.Player.X, s.Player.Y
+		} else if t.ped != "" {
 			q, ok := s.ped(t.ped)
 			if !ok {
 				return
@@ -256,7 +270,7 @@ func goOverArrive(key, id string, t goTarget, why string) {
 		}
 		n := npcSnapshot(key)
 		state := ""
-		if t.ped != "" {
+		if t.ped != "" && t.ped != "player" {
 			if q, ok := s.ped(t.ped); ok {
 				state = " (" + pedState(q) + ")"
 			}
@@ -275,6 +289,11 @@ func goOverArrive(key, id string, t goTarget, why string) {
 		trig := fmt.Sprintf("(You've reached %s%s%s. Now you can see them up close. Say something only if you would right now - to them, or out loud - otherwise answer exactly [QUIET].)", t.label, state, map[bool]string{true: ", where you went to " + why, false: ""}[why != ""])
 		if t.ped == "" {
 			trig = fmt.Sprintf("(You've reached %s%s. Say something only if you would right now, otherwise answer exactly [QUIET].)", t.label, map[bool]string{true: ", where you went to " + why, false: ""}[why != ""])
+		}
+		if ci, ok := openIntent(id); ok && ci.Source == "goover" && ci.Target == other && ci.DeliveredAt.IsZero() {
+			// (2.2.36) they came to say something: no [QUIET], and it stays owed until it's said
+			trig = fmt.Sprintf("(You've reached %s%s. You came over to %s: say it to them now, in your own words.)", t.label, state, why)
+			noteIntentTry(id)
 		}
 		requestSpeak(P2Urgent, "go-over", trig, 0, func(ts *SpeechTurn) { npcRespondT(id, other, trig, 1, ts) })
 		return

@@ -37,6 +37,13 @@ type qSig struct {
 	HadVisit    bool // EndVisit: a visit of theirs was on when the step started
 	judging     bool
 	lastJudge   time.Time
+	// (2.2.36) topic-aware conversation steps (SpeakToNPC with a topic, CollectMoney's agreement): the semantic
+	// outcomes seen in real, delivered lines between you and them since the step started, and the evidence
+	Epoch        int             // bumped by sigReset: a judgement that finishes after the step moved on is dropped
+	Outcomes     map[string]bool // TopicIntroduced, TopicAcknowledged, QuestionAsked, InformationProvided, OfferMade, AgreementReached, OfferRejected, PaymentRequested, PaymentAgreed, PaymentRefused, MessageDelivered
+	RaisedBy     string          // who brought the topic up first: "player" or "npc"
+	Evidence     []string        // the lines that counted, with who said them
+	topicJudging bool
 }
 
 var (
@@ -62,9 +69,12 @@ func sigRead(q *Quest, o *QuestObjective) qSig {
 	return *sigOfLocked(sigKey(q, o))
 }
 
+var sigEpoch int
+
 func sigReset(q *Quest, o *QuestObjective) {
 	qSigMu.Lock()
-	qSigs[sigKey(q, o)] = &qSig{}
+	sigEpoch++
+	qSigs[sigKey(q, o)] = &qSig{Epoch: sigEpoch}
 	qSigMu.Unlock()
 }
 
@@ -155,10 +165,15 @@ func questHeard(speaker, target, text string) {
 				qSigMu.Lock()
 				sigOfLocked(k).PlayerLines++
 				qSigMu.Unlock()
+				noteTxnLine(q, o, "player", text) // (2.2.36)
 				if o.Type == "MakeDecision" {
 					go judgeStep(q, o, text, "player")
 				}
+				if stepTopic(&o) != "" { // (2.2.36) a conversation about something: what the line did
+					go judgeTopic(q, o, text, "player")
+				}
 			} else if speaker == n.ID && target == "player" {
+				noteTxnLine(q, o, n.ID, text)
 				qSigMu.Lock()
 				sg := sigOfLocked(k)
 				answered := sg.PlayerLines > 0
@@ -168,6 +183,9 @@ func questHeard(speaker, target, text string) {
 				qSigMu.Unlock()
 				if answered && (o.Type == "PersuadeNPC" || o.Type == "ObtainInformation") {
 					go judgeStep(q, o, text, "npc")
+				}
+				if answered && stepTopic(&o) != "" {
+					go judgeTopic(q, o, text, "npc")
 				}
 			}
 		case "IntroduceNPCs":
@@ -380,8 +398,12 @@ func questPersonNote(n NPC) []string {
 // ---------------------------------------------------------------- the steps
 
 func init() {
-	speakParams := []objParam{{"actorId", "string", "their ViceNet ID (default: the giver)", false}, {"exchanges", "number", "your lines they answer (default 2)", false}}
-	regObj(&objHandler{Name: "SpeakToNPC", Phase: 2, Desc: "Talk with someone in person: they answer you (a real conversation, not ambient lines).", Params: speakParams,
+	speakParams := []objParam{{"actorId", "string", "their ViceNet ID (default: the giver)", false}, {"exchanges", "number", "your lines they answer (default 2)", false},
+		{"topic", "string", "(2.2.36) what the talk has to be about (\"Ray's $500 debt\"): a greeting or small talk doesn't count", false},
+		{"requiredIntent", "string", "(2.2.36) optional: confront_about_debt, ask_question, deliver_message, make_offer, request_payment", false},
+		{"requirePlayerInitiation", "bool", "(2.2.36) you must be the one who brings the topic up (default false)", false},
+		{"requireAcknowledgement", "bool", "(2.2.36) they must acknowledge the topic (default true when there's a topic)", false}}
+	regObj(&objHandler{Name: "SpeakToNPC", Phase: 2, Desc: "Talk with someone in person: they answer you (a real conversation, not ambient lines). With a topic, the talk has to really be about it.", Params: speakParams,
 		Validate: defaultGiver,
 		Start:    func(q *Quest, o *QuestObjective, s *Snapshot) { sigReset(q, o) },
 		Tick: func(q *Quest, o *QuestObjective, s *Snapshot, gm int64) objResult {
@@ -393,6 +415,13 @@ func init() {
 			need := int(pNum(o, "exchanges", 2))
 			if need < 1 {
 				need = 1
+			}
+			if topic := stepTopic(o); topic != "" { // (2.2.36) the talk has to be about the thing
+				if ok, why := topicStepDone(o, sg); ok && sg.Replies >= 1 {
+					return objResult{Done: true}
+				} else {
+					return objResult{Progress: fmt.Sprintf("talk to %s about %s (%s)", n.Name, topic, why)}
+				}
 			}
 			if sg.Replies >= need {
 				return objResult{Done: true}
@@ -665,6 +694,20 @@ func init() {
 					qSigMu.Lock()
 					sigOfLocked(sigKey(q, o)).HadVisit = true
 					qSigMu.Unlock()
+					// (2.2.36) a quest's visit ends with this step: they finish talking and head off (the short
+					// visit's goodbye), instead of standing there for good
+					if v.QuestID == q.ID && !v.Left {
+						briefMu.Lock()
+						already := false
+						if t, ok := briefVisits[n.Key]; ok && time.Since(t) < 90*time.Minute {
+							already = true
+						}
+						briefVisits[n.Key] = time.Now()
+						briefMu.Unlock()
+						if !already {
+							go briefStay(v)
+						}
+					}
 				}
 			}
 		},
@@ -674,7 +717,7 @@ func init() {
 				return objResult{Progress: "they aren't around"}
 			}
 			v := visitOf(n.Key)
-			on := v != nil && v.State != "failed"
+			on := v != nil && v.State != "failed" && !v.Left // (2.2.36) headed off = over
 			k := sigKey(q, o)
 			if on {
 				qSigMu.Lock()

@@ -131,8 +131,13 @@ func TestEventsAndContext(t *testing.T) {
 	setWorld(cur)
 	acts := eligibleActions(cur, n)
 	names := actionNames(acts)
-	if strings.Contains(names, "LeaveVehicle") || strings.Contains(names, "StopFollowing") || !strings.Contains(names, "FollowPlayer") || strings.Contains(names, "ClearWantedLevel") {
+	// (2.2.34) nobody joins unasked: FollowPlayer only once the player asked them to come along
+	if strings.Contains(names, "LeaveVehicle") || strings.Contains(names, "StopFollowing") || strings.Contains(names, "FollowPlayer") || strings.Contains(names, "ClearWantedLevel") {
 		t.Fatalf("actions: %s", names)
+	}
+	addDialogue("player", n.ID, "come with me", "typed", false, "")
+	if names = actionNames(eligibleActions(cur, n)); !strings.Contains(names, "FollowPlayer") {
+		t.Fatalf("asked along, still no FollowPlayer: %s", names)
 	}
 }
 

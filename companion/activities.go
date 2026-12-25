@@ -73,6 +73,7 @@ type ActivitySession struct {
 	Outcome      string            `json:"outcome,omitempty"`
 	seenKeys     map[string]bool
 	condSince    time.Time
+	prevStatus   string
 }
 
 var (
@@ -660,6 +661,14 @@ func actsTick(prev, cur *Snapshot) {
 		}
 	}
 	actsPrevWanted = pl.Wanted
+	// (2.2.35) the dead and the long gone are no longer part of anything (a dead companion stayed "out for food")
+	for _, a := range actsLive {
+		for id := range a.Involvement {
+			if p, ok := cur.ped(id); (ok && p.Dead) || (!ok && now.Sub(a.Last) > time.Minute) {
+				delete(a.Involvement, id)
+			}
+		}
+	}
 	// statuses, interruptions, endings
 	for k, a := range actsLive {
 		if a.OfferID != "" {
@@ -667,10 +676,11 @@ func actsTick(prev, cur *Snapshot) {
 		}
 		if touched[a] {
 			if a.Status == "interrupted" {
-				a.Status = "resumed"
+				// (2.2.35) back to where it was, quietly: setting it to "suspected" made every resume announce the
+				// activity as newly recognised again (the same "out for food" event, over and over)
+				a.Status = firstNonEmpty(a.prevStatus, "recognized")
 				actsNote(a.ID + " " + a.Type + " resumed")
 				go actEmit("activity_resumed", *a)
-				a.Status = "suspected"
 			}
 			a.Interrupted = time.Time{}
 			a.restatus()
@@ -684,6 +694,7 @@ func actsTick(prev, cur *Snapshot) {
 		if a.Interrupted.IsZero() {
 			a.Interrupted = now
 			if a.Status != "suspected" {
+				a.prevStatus = a.Status
 				a.Status = "interrupted"
 				actsNote(a.ID + " " + a.Type + " interrupted")
 				go actEmit("activity_interrupted", *a)

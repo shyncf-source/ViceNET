@@ -1,5 +1,111 @@
 # ViceNet changelog
 
+## 2.2.36
+
+Includes PR #109 (companions' long guns: the trunk fix, the strap and the gesture), merged in with no changes.
+
+**People who come over to talk say what they came for**
+- Why someone came over (a visit, a business visit, a job's contact calling out, ApproachPlayer, GoOver to say something) is now a conversation intent, kept against the person's record (a respawn or relink doesn't lose it).
+- It counts as said only when a line carrying the reason was actually played to you. "Hey, how are you?" no longer clears it. A line that was cut off, expired in the queue, dropped as out of range or stopped by a guardrail leaves it owed.
+- If you speak first, their answer is told to acknowledge what you said and bring up the reason in the same line. They introduce themselves only if they've never met you.
+- An opening that never came across is tried again when it fits: within 8 m, you not talking, 12 s apart, at most 3 tries, never over you. If you're away it's deferred.
+- Visits: the arrival line and its delivery are tracked separately. A visitor's other lines are held only until the reason is really said, not merely asked for.
+- Lines prepared ahead belong to the encounter they were made for. One from an earlier visit is never said in a new one.
+- ApproachPlayer takes a purpose (said on arrival, owed until said). Without one it's still just a silent approach.
+- GoOver to the player now follows you as you move (it used to walk to where you stood). Going over to say something no longer allows the quiet option. Going over to look at something can still stay silent.
+- A walk-over that failed is no longer treated as being there. A line meant face to face isn't said from more than 12 m away.
+
+**Outfits: verified, one change at a time**
+- Every change (WearClothes, ChangeOutfit, ChangeOutfitItem, taking things off, dressing for a place, kept-outfit restores, role outfits) now runs as one operation per person, start to finish:
+  - read, apply, wait for the game, read again;
+  - check their own face, hair, skin and hands right after, at about 3 s and, if anything was unstable, at about 5 s;
+  - put their body back if needed. If a body part still won't stay, the clothing just put on comes off again, is remembered as clashing with their face, and is never put on them again;
+  - check which requested pieces are really on, then save.
+- Only pieces that really went on are reported, published or remembered. A skirt the game refused is never "worn". Partial results say so ("put on the blouse; couldn't put on the skirt").
+- If what they agreed to put on didn't go on, they say so in one line. A change that works needs no extra AI call.
+- An outfit that wasn't stable is never saved as a companion's kept outfit. An automatic restore never runs over a change in progress.
+- A skirt or dress request never gets pants, jeans or shorts. A kind of garment with no category of its own picks nothing rather than something random.
+- A piece known as clothing only from someone else's reading is never taken off a person whose own body was never read (it could be their hair).
+- The old respawn-based changeOutfit is confirmed unreachable (a test guards it).
+
+**Quests: talking about the right thing, and money changing hands once**
+- SpeakToNPC can have a topic. A job step whose own words name a subject ("Confront Ray about the money he owes") gets it automatically.
+- Such a step is done only when the topic was really brought up (by you, if required) and they answered to it. Greeting Ray no longer completes "confront Ray".
+- Each line is judged only when it could matter (one short question, as PersuadeNPC already did). A judgement that comes back after the step moved on is thrown away.
+- Nothing changes hands on a greeting any more:
+  - CollectMoney needs the money talked about and the payer agreeing. A refusal or "give me more time" is shown and nothing is paid.
+  - TransferMoney needs you to offer the money in a line to them.
+  - Item hand-overs need the item mentioned.
+- Every payment and hand-over is a record on the quest (who to whom, amount or item, reason, status), saved with it, and made at most once per step across reloads, restarts and retries.
+- One left half-done when the game closed is marked uncertain, never retried on its own, and can be settled on the Quests page.
+- Memories come from that record with names ("Ray paid Jason $500 (Ray's debt)"), never an ambiguous "you". A payment this game build can't really make is recorded as a ledger entry, not as a real one.
+- Quests can branch: `onSuccess`, `onFailure`, `onDecision` (an option leads to its own steps), `endsQuest`. Without them, steps run in order as before.
+- New step VisitPlayer: someone comes to you (or to a place of yours) and tells you why, through the existing visit system.
+  - Done on arrival, or once the reason was really said (and you answered, if required).
+  - The visitor never becomes your companion from it.
+  - After a reload the visit is brought back without repeating an opening already said, and an opening that was cut off is said again.
+- The debt_collector template now finds them, has it out about the debt, collects once they agree, then reports back.
+- New templates: Protection visit (business_protection_visit) and A favour in person (personal_assistance_visit). In both the giver comes to you; there's no text offer.
+
+**Business visits run as quests**
+- A business visit at your place now also gets a quiet quest, started at once with no phone offer:
+  - they arrive and their opening (the actual demand) is really said;
+  - you talk it over;
+  - you decide;
+  - the yes or no ending happens;
+  - they leave.
+- The decision is judged from your words. BizAgreed and BizRefused still exist, but they only stand when you really said yes or no (or stalled 3 minutes for a no). A visitor can't declare that you agreed.
+- The money is recorded once, with names.
+- The visit's own notice stays the one notice. These encounters don't count toward your active-jobs limit.
+- The world side (spawning, the drive, walking up, a fight with your staff, the fight if they turn on you, leaving) still runs in the business-visit code. An ending happens in one place only, whichever side gets there first.
+
+**Dashboard**
+- Debug → Locomotion & talk shows why people came over (state, tries, what happened) and the recent outfit changes.
+- Quests show each mission's money and item records, with buttons to settle an uncertain one.
+
+## 2.2.35
+
+**Companions dying at a rooftop bar.** The log showed what happened: companions who got stuck or left behind on the roof were teleported ("brought onto your path", "put beside you" after the lift, "2 m behind you") to spots with no floor under them, beyond the railing or on crumbs laid in the lift shaft, and they fell. Now:
+- every companion teleport (catch-up, the 20 s stuck fallback, after the lift, the ladder step-off, Teleport All) first checks the spot with the game's safe-ground native: ground within 2.5 m that's on your level, or nobody is moved (they stay where they are, and it's logged);
+- crumbs laid while you ride a lift are never used as landing spots, and "your path behind you" only uses crumbs on your own level;
+- a companion's death now logs whether ViceNet moved them in the 8 s before, whether there was a fight, and how far above or below you they were.
+
+**Locomotion phase 3 (ViceNet.asi)**
+- Close range is no longer "with you": a companion 2 m away on the other side of a wall, a car or a door (another interior, no line of sight, another level) isn't left standing; after 2 s separated they take your path, through the same doorway.
+- Stuck and progress are judged by the distance to their formation spot, not to you, so recovery works at 1-3 m too (it needed 4-6 m before).
+- The formation is a preference: a companion whose formation spot isn't standable ground (inside a parked car, a wall, a counter, a doorframe) or who is separated from you goes single file behind you, and back to their spot once it has been good ground for 4 s.
+- Recovery is staged and never alternates between the same two spots: climb, a side step only onto checked ground (one side, the other, further; a failed side isn't tried again for 20 s), the route planner, then your path. A catch-up teleport only after all of that, and only onto safe ground.
+- Debug → Locomotion & talk shows each companion's nav mode, distance to you and to their spot, whether something is between you, and the recovery step.
+- Not used: shape tests, NAVMESH path requests, TASK_FOLLOW_NAV_MESH_TO_COORD, door-state natives. None are verified for this build, so nothing relies on them.
+
+**Interaction-based staff sandboxing**
+- An employee's work activity now starts from a place, not an animation: a spot at the workplace where that kind of work was seen done (counter, bar, shelf, wall), free and unreserved, is reserved, walked to, and the game's own scenario point there plays the animation.
+- A scenario that needs furniture (counter, bar, shelf, wall, lean, table, desk, seat, workbench, car lift, window, shopkeeper) is never played where they stand. With no learned spot, the game's nearest point by their work spot is used; if there's none within 6 m, nothing plays and they just stand.
+- Only free-standing scenarios (arms crossed, inspecting, sweeping, clipboard) play in place. The phone activity uses the standing phone scenario, not "counter texting".
+
+**Conversations keep what people are doing**
+- A line no longer turns anyone out of a seat, a lean or a work scenario, companions included (the face command turned companions and anyone who had stood up once before). Only StandUp gets them up.
+
+**Dialogue routing**
+- A line said to you is yours to answer. Companions and the speaker's company no longer chime in at random. Only someone the line names may react, and then as a remark of their own, told not to answer for you.
+- A queued continuation is dropped if you spoke since, or if the speaker is gone or dead.
+- Questions: only a real question triggers an automatic answer ("right?", "you know?", "who knows?", "why not?" don't count), and the same question to the same person is answered once (90 s).
+
+**Talking to someone whose name they don't know**
+- No more "Hey, that woman, …": if the unknown person is the one they're talking to, a name used to address them is dropped ("Hey Tiana, want a drink?" → "Hey, want a drink?") and otherwise becomes "you" / "your". "That guy" / "that woman" is only used when they talk about someone else. This also applies in GameMaster scenes.
+- The prompt no longer hands them the name of someone they don't know (TargetNameKnown); they're told to talk to them as "you", never by a label or their job.
+- Introductions: after 3-5 lines between two NPCs who don't know each other's names, one may introduce themselves (a suggestion, not forced). When they do, the listener learns the name, it is kept, and `npc_introduced_self` is emitted. Deferred after two misses, dropped after four.
+- Overhearing: a first name that two people around share no longer teaches the listener both names; only the full name counts then.
+
+**Activity sessions**
+- An interrupted activity resumes to its previous status instead of being announced as newly recognised again (the same "out for food" over and over). Dead people, and people gone for more than a minute, are dropped from its participants.
+
+## 2.2.34
+
+- Nobody becomes your companion unasked. BecomeCompanion, FollowPlayer and FollowPlayerInCar are only offered to (and only carried out for) someone you, or one of your companions, asked to come along in the last 2 minutes ("come with me", "you coming?", "get in", "follow me", "I need you to have my back"...). Marquise, yelling at you from his car in a traffic jam, had picked BecomeCompanion and joined you.
+- A visitor only joins you on arriving when you asked them over (you texted them to come, a plan or meeting you made, the dashboard, back from an errand you sent them on). Someone who came on their own, or because another person sent them, arrives and talks, and you can ask them along.
+- Decorators `asked_along` and `with_player_or_asked` for action rules.
+
 ## 2.2.33
 
 - The ViceNet app on the game phone's own display is back. Opening it froze the phone screen script (VISE: "Luau execution budget exceeded" in vicenet_phone_screen.luau) and ViceNet fell back to its panel over the phone: a preview with an accented letter ("Loja of Conveniência") was cut longer than asked, so the loop that shortens a chat's name and preview to fit never ended. The cut now never runs past its length, and both loops shorten by one letter every round.

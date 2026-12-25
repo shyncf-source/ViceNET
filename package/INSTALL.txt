@@ -1,4 +1,4 @@
-VICENET 2.2.33 - an AI NPC framework for GTA VI story mode (any VIctory-based build + VISE), built on SkyrimNet's design
+VICENET 2.2.36 - an AI NPC framework for GTA VI story mode (any VIctory-based build + VISE), built on SkyrimNet's design
 =====================================================================================================
 
 NPCs you can talk to (typed or with your microphone): ViceNet works out who you're talking to, they answer
@@ -51,9 +51,9 @@ has no config.json or saves).
 
 Or copy and paste one line. Put your two folders between the quotes first:
    Command Prompt:
-      xcopy /e /i /y "C:\Downloads\ViceNet-2.2.33-vise\bin\plugins" "C:\Games\MyBuild\plugins"
+      xcopy /e /i /y "C:\Downloads\ViceNet-2.2.36-vise\bin\plugins" "C:\Games\MyBuild\plugins"
    PowerShell:
-      Copy-Item -Recurse -Force "C:\Downloads\ViceNet-2.2.33-vise\bin\plugins\*" "C:\Games\MyBuild\plugins\"
+      Copy-Item -Recurse -Force "C:\Downloads\ViceNet-2.2.36-vise\bin\plugins\*" "C:\Games\MyBuild\plugins\"
    (first path: the folder from this zip that has install.bat in it, then \bin\plugins. Second path: the
    plugins folder next to your vise_core.dll.)
 

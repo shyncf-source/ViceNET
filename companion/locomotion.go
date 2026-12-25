@@ -131,6 +131,49 @@ func locoNow(id string) locoState {
 }
 
 func webLocomotion(mux *http.ServeMux) {
+	// (2.2.36) conversation intents (why someone came over, and whether it's been said), outfit transactions, and
+	// settling a quest payment left uncertain
+	mux.HandleFunc("GET /api/v1/intents", func(w http.ResponseWriter, r *http.Request) {
+		l, lg := intentSnapshot()
+		sort.Slice(l, func(i, j int) bool { return l[i].Created.After(l[j].Created) })
+		writeJSON(w, map[string]any{"intents": l, "log": lg})
+	})
+	mux.HandleFunc("GET /api/v1/outfits/transactions", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]any{"log": outfitTxRecent()})
+	})
+	mux.HandleFunc("POST /api/v1/quests/{id}/transactions/{oid}", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Status string `json:"status"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		if in.Status != "completed" && in.Status != "failed" {
+			http.Error(w, "status: completed (it went through) or failed (it didn't: it can be tried again)", 400)
+			return
+		}
+		t, ok := questTxn(r.PathValue("id"), r.PathValue("oid"))
+		if !ok {
+			http.Error(w, "no transaction for that step", 404)
+			return
+		}
+		if in.Status == "failed" {
+			questMu.Lock()
+			if q := questByID[t.QuestID]; q != nil {
+				var keep []QuestTransaction
+				for _, x := range q.Transactions {
+					if x.ObjectiveID != t.ObjectiveID {
+						keep = append(keep, x)
+					}
+				}
+				q.Transactions = keep
+				saveQuestsLocked()
+			}
+			questMu.Unlock()
+		} else {
+			t.Status = "completed"
+			putTxn(t)
+		}
+		writeJSON(w, map[string]any{"ok": true})
+	})
 	mux.HandleFunc("GET /api/v1/locomotion", func(w http.ResponseWriter, r *http.Request) {
 		locoMu.Lock()
 		var out []locoState
@@ -139,6 +182,60 @@ func webLocomotion(mux *http.ServeMux) {
 		}
 		locoMu.Unlock()
 		sort.Slice(out, func(i, j int) bool { return out[i].At.After(out[j].At) })
-		writeJSON(w, map[string]any{"walks": out})
+		compNavMu.Lock()
+		var cn []compNavState
+		for _, v := range compNav {
+			if time.Since(v.At) < 2*time.Minute {
+				cn = append(cn, *v)
+			}
+		}
+		compNavMu.Unlock()
+		sort.Slice(cn, func(i, j int) bool { return cn[i].Name < cn[j].Name })
+		writeJSON(w, map[string]any{"walks": out, "companions": cn, "introductions": introSnapshot(), "routing": talkRouteLog()})
 	})
+}
+
+// (2.2.35) companions on foot: the nav mode ViceNet.asi reports for each (FormationFollow, NativeRouteFollow,
+// BreadcrumbRoute, NarrowPassage, Recovering, Arrived...), how far from you and from their formation spot,
+// whether something is between you, the recovery step.
+type compNavState struct {
+	ID       string    `json:"id"`
+	Name     string    `json:"name"`
+	Mode     string    `json:"mode"`
+	DistM    float64   `json:"distance_m"`
+	SpotM    float64   `json:"to_spot_m"`
+	Blocked  bool      `json:"separated"`
+	Stuck    int       `json:"recovery_step"`
+	Single   bool      `json:"single_file"`
+	Trail    bool      `json:"on_your_path"`
+	Since    time.Time `json:"mode_since"`
+	At       time.Time `json:"at"`
+	PrevMode string    `json:"previous_mode,omitempty"`
+}
+
+var (
+	compNavMu sync.Mutex
+	compNav   = map[string]*compNavState{}
+)
+
+func onCompNav(line []byte) {
+	var m struct {
+		ID, Mode                               string
+		D10, Spot10, Sep, Stuck, Single, Trail int
+	}
+	if json.Unmarshal(line, &m) != nil || m.ID == "" {
+		return
+	}
+	now := time.Now()
+	compNavMu.Lock()
+	defer compNavMu.Unlock()
+	st := compNav[m.ID]
+	if st == nil {
+		st = &compNavState{ID: m.ID, Since: now}
+		compNav[m.ID] = st
+	}
+	if st.Mode != m.Mode {
+		st.PrevMode, st.Since = st.Mode, now
+	}
+	st.Name, st.Mode, st.DistM, st.SpotM, st.Blocked, st.Stuck, st.Single, st.Trail, st.At = npcName(m.ID), m.Mode, float64(m.D10)/10, float64(m.Spot10)/10, m.Sep != 0, m.Stuck, m.Single != 0, m.Trail != 0, now
 }

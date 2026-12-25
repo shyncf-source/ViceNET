@@ -83,6 +83,7 @@ type utterance struct {
 	audio          chan *PCM // filled by the synth goroutine (nil = no audio)
 	started        chan struct{}
 	done           chan struct{}
+	dropped        atomic.Bool // (2.2.36) never played: dropped before it started (its channels close anyway)
 }
 
 var (
@@ -116,6 +117,7 @@ func enqueue(u *utterance) {
 	u.started = make(chan struct{})
 	// (2.1.35) waiting for the reply to the player: only the one they spoke to talks (no TTS spent on anyone else)
 	if holdingForReply() && (u.narrator || u.id == "" || u.id != replyTo()) {
+		u.dropped.Store(true)
 		close(u.started)
 		close(u.done)
 		return
@@ -175,6 +177,7 @@ func enqueue(u *utterance) {
 		speakingMu.Lock()
 		speakingNow--
 		speakingMu.Unlock()
+		u.dropped.Store(true)
 		close(u.started)
 		close(u.done)
 	}
@@ -270,6 +273,7 @@ func runSpeech() {
 					speakingMu.Lock()
 					speakingNow--
 					speakingMu.Unlock()
+					u.dropped.Store(true)
 					close(u.started)
 					close(u.done)
 					continue
@@ -282,6 +286,7 @@ func runSpeech() {
 				speakingMu.Lock()
 				speakingNow--
 				speakingMu.Unlock()
+				u.dropped.Store(true)
 				close(u.started)
 				close(u.done)
 				continue
@@ -530,6 +535,7 @@ func interruptSpeech() {
 			speakingMu.Lock()
 			speakingNow--
 			speakingMu.Unlock()
+			u.dropped.Store(true)
 			close(u.started)
 			close(u.done)
 		default:

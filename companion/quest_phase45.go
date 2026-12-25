@@ -503,6 +503,11 @@ func init() {
 				if st.Given {
 					return objResult{Done: true}
 				}
+				// (2.2.36) a transaction already recorded for this step (before a reload, a restart): never again
+				if t, ok := questTxnOn(q, o.ID); ok && txnDone(t.Status) { // (runs under the quest lock: no locking read)
+					st4Set(q, o, func(x *step4) { x.Given = true })
+					return objResult{Done: true}
+				}
 				if st.PayShort {
 					st4Set(q, o, func(x *step4) { x.PayShort = false })
 					return objResult{Progress: fmt.Sprintf("you need $%d on you", int(pNum(o, "amount", 0)))}
@@ -511,7 +516,12 @@ func init() {
 					return objResult{Progress: "find " + n.Name}
 				}
 				sg := sigRead(q, o)
-				if s.distToPlayer(p) <= 6 && sg.Replies >= 1 && !st.Paying {
+				// (2.2.36) nothing changes hands on a greeting: the step's prerequisites first (quest_txn.go)
+				ready, why := transactionReady(q, o, sg)
+				if s.distToPlayer(p) <= 6 && sg.Replies >= 1 && !ready {
+					return objResult{Progress: n.Name + ": " + why}
+				}
+				if s.distToPlayer(p) <= 6 && sg.Replies >= 1 && ready && !st.Paying {
 					st4Set(q, o, func(x *step4) { x.Paying = true })
 					cq, co := copyQuest(q), *o
 					go func() {
@@ -544,7 +554,7 @@ func init() {
 			st4Mu.Lock()
 			questItems[q.ID] = append(questItems[q.ID], pStr(&o, "item"))
 			st4Mu.Unlock()
-			addMemory(n.Key, fmt.Sprintf("You gave %s %s (for %s's job: %s).", playerName(), pStr(&o, "item"), q.GiverName, q.Title))
+			itemTxn(q, o, n, true) // (2.2.36) recorded, memories with names
 			return true, fmt.Sprintf("%s gave you %s.", n.Name, pStr(&o, "item"))
 		})
 	inPerson("DeliverItem", "Hand something to someone: you need to have it (an AcquireItem step got it); when you meet and talk, it's handed over.", item, validItem,
@@ -556,10 +566,14 @@ func init() {
 			if !have {
 				return false, "you don't have " + pStr(&o, "item") + " yet"
 			}
-			addMemory(n.Key, fmt.Sprintf("%s brought you %s (from %s: %s).", playerName(), pStr(&o, "item"), q.GiverName, q.Title))
+			itemTxn(q, o, n, false)
 			return true, fmt.Sprintf("You gave %s %s.", n.Name, pStr(&o, "item"))
 		})
-	money := []objParam{{"actorId", "string", "who pays / gets paid", true}, {"amount", "number", "dollars", true}}
+	money := []objParam{{"actorId", "string", "who pays / gets paid", true}, {"amount", "number", "dollars", true},
+		{"topic", "string", "(2.2.36) CollectMoney: what the money is for (default: the amount owed)", false},
+		{"agreement", "string", "(2.2.36) CollectMoney: \"required\" (default: they must agree to pay) or \"none\" (they pay on meeting)", false},
+		{"reason", "string", "(2.2.36) why the money changes hands (debt_repayment, payment, fee...)", false},
+		{"autoPay", "bool", "(2.2.36) TransferMoney: pay on meeting without you offering it (default false)", false}}
 	validMoney := func(q *Quest, o *QuestObjective) error {
 		if a := pNum(o, "amount", 0); a < 1 || a > 100000 {
 			return errors.New("amount: $1 to $100,000")
@@ -569,24 +583,11 @@ func init() {
 	}
 	inPerson("CollectMoney", "Collect a payment from someone in person: when you meet and talk, they pay (into your account, for real).", money, validMoney,
 		func(q Quest, o QuestObjective, n NPC) (bool, string) {
-			a := int(pNum(&o, "amount", 0))
-			if giveToPlayer(a) == payFailed {
-				return false, ""
-			}
-			addMemory(n.Key, fmt.Sprintf("You paid %s $%d (%s's job: %s).", playerName(), a, q.GiverName, q.Title))
-			return true, fmt.Sprintf("%s paid you $%s.", n.Name, commas(a))
+			return moneyTxn(q, o, n, true, firstNonEmpty(pStr(&o, "reason"), q.Title)) // (2.2.36) once, recorded
 		})
 	inPerson("TransferMoney", "Pay someone in person: when you meet and talk, the money leaves your wallet (for real; you need it on you).", money, validMoney,
 		func(q Quest, o QuestObjective, n NPC) (bool, string) {
-			a := int(pNum(&o, "amount", 0))
-			switch takeFromPlayer(a) {
-			case payShort:
-				return false, fmt.Sprintf("you need $%s on you to pay %s", commas(a), n.Name)
-			case payFailed:
-				return false, ""
-			}
-			addMemory(n.Key, fmt.Sprintf("%s paid you $%d (%s's job: %s).", playerName(), a, q.GiverName, q.Title))
-			return true, fmt.Sprintf("You paid %s $%s.", n.Name, commas(a))
+			return moneyTxn(q, o, n, false, firstNonEmpty(pStr(&o, "reason"), q.Title))
 		})
 }
 
@@ -837,7 +838,7 @@ func questGaveToPlayer(n NPC) bool {
 	st4Mu.Lock()
 	questItems[q.ID] = append(questItems[q.ID], item)
 	st4Mu.Unlock()
-	addMemory(n.Key, fmt.Sprintf("You gave %s %s (for %s's job: %s).", playerName(), item, q.GiverName, q.Title))
+	itemTxn(q, o, n, true) // (2.2.36)
 	docWrite("quests", fmt.Sprintf("%s: %s handed you %s", q.Title, n.Name, item))
 	return true
 }
@@ -853,7 +854,7 @@ func questPlayerGave(n NPC) bool {
 	}
 	st4Set(&q, &o, func(x *step4) { x.Given = true })
 	takeQuestItem(q, pStr(&o, "item"))
-	addMemory(n.Key, fmt.Sprintf("%s brought you %s (from %s: %s).", playerName(), pStr(&o, "item"), q.GiverName, q.Title))
+	itemTxn(q, o, n, false) // (2.2.36)
 	docWrite("quests", fmt.Sprintf("%s: you handed %s %s", q.Title, n.Name, pStr(&o, "item")))
 	return true
 }

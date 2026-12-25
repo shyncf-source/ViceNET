@@ -91,11 +91,11 @@ func apiQuests(h func(string, func(http.ResponseWriter, *http.Request))) {
 				fail(w, 400, "no template "+in.Template)
 				return
 			}
-			if err := checkBlocks(t.Blocks); err != nil {
+			if err := checkTemplateBlocks(t.Blocks); err != nil {
 				fail(w, 400, err.Error())
 				return
 			}
-			sh = &intelShape{Name: t.Name, Blocks: t.Blocks, Seed: t.Seed, Hint: strings.TrimSpace(in.Hint)}
+			sh = &intelShape{Name: t.Name, Blocks: t.Blocks, Seed: t.Seed, Hint: strings.TrimSpace(in.Hint), Encounter: t.Encounter}
 		}
 		id, err := intelQuestShaped(in.GiverID, sh)
 		if err != nil {

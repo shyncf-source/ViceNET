@@ -755,6 +755,8 @@ func handleGameLine(line []byte) {
 		}
 	case "carfol": // (2.2.31) the follow-in-car supervisor's state
 		onCarFol(line)
+	case "compnav": // (2.2.35) a companion's nav mode on foot (Debug → Locomotion & talk)
+		onCompNav(line)
 	case "loco": // (2.2.26) the locomotion controller in ViceNet.asi
 		onLoco(line)
 	case "compstuck": // (2.1.74) a companion stuck on the way to you (ViceNet.asi's follow)

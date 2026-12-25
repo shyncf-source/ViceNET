@@ -557,6 +557,27 @@ POST /api/v1/quests
 | `standing_close` event | event bus | Short-lived. Data: `distance`, `threat` (1-5, also the importance). Actors: who's standing close, then the person. |
 | `SetPace` action | removed | The pace is set with `/pace` or the menus. |
 
+## What 2.2.36 added
+
+- `GET /api/v1/intents`: conversation intents (why someone came over and whether it was really said): `intent_id`, `speaker`, `live_entity`, `name`, `target`, `reason`, `source` (visit, business, quest, approach, goover, intro), `topic`, `needs_intro`, `required`, `want_reply`, `state` (pending, queued, delivered, awaiting, completed, deferred, failed, cancelled), `attempts`, `quest_id`, `objective_id`, `visit_id`, `delivered_line`, plus a `log`.
+- New event `npc_intent_delivered` (`intent_id`, `source`, `topic`, `quest_id`, `objective_id`, `visit_id`): a line that carries the reason was actually played to the target.
+- `ApproachPlayer` params: `purpose`, `initiateConversation` (true by default when there is a purpose), `urgency`. With a purpose they say it on arrival and it stays owed until said; without one the approach is silent.
+- `outfit_changed` payload (2.2.36): `actor_id`, `requested_outfit`, `applied_components`, `rejected_components`, `actual_components`, `actual_description`, `status` (applied, partially_applied, rejected, repaired, rolled_back, unverified), `identity_preserved`. Only sent when something really changed. `GET /api/v1/outfits/transactions`: the recent verified changes.
+- Quest objectives: `SpeakToNPC` takes `topic`, `requiredIntent`, `requirePlayerInitiation`, `requireAcknowledgement`. `CollectMoney` takes `topic`, `agreement` (`required` by default, or `none`), `reason`. `TransferMoney` takes `autoPay`. New `VisitPlayer` (`actorId`, `destinationMode`, `locationKey`, `purpose`, `requiredTopic`, `requireConversation`, `requirePlayerResponse`, `allowReschedule`) and `BusinessVisitStage` (`stage`: arrive, yes, no, depart; used by business visits).
+- Branching on any objective: `onSuccess`, `onFailure`, `onDecision` (MakeDecision option → objective id), `outcomeId`, `endsQuest`. Without them, objectives run in order as before.
+- Quests carry `transactions` (`transactionId`, `questId`, `objectiveId`, `kind`, `senderId`, `senderName`, `recipientId`, `recipientName`, `amount`, `currency`, `item`, `reason`, `status`: pending, completed, ledger, failed, uncertain) and `followUpOf`. `POST /api/v1/quests/{id}/transactions/{objectiveId}` `{"status":"completed"|"failed"}` settles an uncertain one. New event `quest_transaction`.
+- Templates: `debt_collector` is now MeetNPC, SpeakToNPC, CollectMoney, ReportBack. New `business_protection_visit` and `personal_assistance_visit` (`encounter: true`: the giver comes to you; no text offer). Templates can have 2 to 5 steps (the mission maker still takes 2 or 3).
+
+## What 2.2.35 added
+
+- `GET /api/v1/locomotion` now also returns `companions` (each companion on foot: `mode` — FormationFollow, NativeRouteFollow, BreadcrumbRoute, NarrowPassage, Recovering, Arrived — `distance_m`, `to_spot_m`, `separated`, `recovery_step`, `single_file`, `on_your_path`, `mode_since`), `introductions` (per NPC pair: `state` unknown / ready / introduced / deferred / declined, `exchanges`, `need`) and `routing` (why a line did or didn't get a continuation).
+- New event `npc_introduced_self` (`vn_id`, `name`, `to`): an NPC told another NPC their first name; the listener knows it from then on (kept, source "they introduced themselves").
+- Prompt data: `TargetNameKnown` (false when the speaker doesn't know the name of who they talk to; `TargetName` is then a description, never the name).
+
+## What 2.2.34 added
+
+- Decorators `asked_along(actor)` (the player or a companion asked them to come along in the last 2 minutes) and `with_player_or_asked(actor)`. The built-in rules: FollowPlayer needs `asked_along == true`; BecomeCompanion and FollowPlayerInCar need `with_player_or_asked == true`.
+
 ## What 2.2.33 added
 
 - Nothing new in the API: a fix to the phone screen script (scripts\lib\vicenet_phone_screen.luau).

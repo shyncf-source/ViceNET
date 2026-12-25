@@ -204,10 +204,11 @@ func dressInStyle(who, desc string) (string, error) {
 	}
 	keepCats := map[string]bool{"Underwear": true, "Socks": true, "Watches & bracelets": true, "Rings": true, "Earrings": true, "Necklaces": true, "Glasses & face": true}
 	newCats := map[string]bool{}
-	var add, names []string
+	var add []string
+	nameOf := map[string]string{}
 	for _, it := range picks {
 		add = append(add, it.ID)
-		names = append(names, clothingName(it.ID))
+		nameOf[kitOf(it.ID)] = clothingName(it.ID)
 		for c := range conflicts(it.Category) {
 			newCats[c] = true
 		}
@@ -218,11 +219,11 @@ func dressInStyle(who, desc string) (string, error) {
 			rm = append(rm, p.ID)
 		}
 	}
-	if err := clothSet(pid, add, rm); err != nil {
+	r := outfitTx(who, pid, desc, "", add, rm, nameOf, true) // (2.2.36) verified
+	if err := outfitErr(r); err != nil {
 		return "", err
 	}
-	go afterChange(who, pid, true)
-	return strings.Join(names, ", "), nil
+	return strings.Join(r.Applied, ", "), nil
 }
 
 // (2.1.77) Dressing for whatever was asked: "a raid outfit", "something for the beach", "what a nurse wears".
@@ -231,9 +232,21 @@ func dressInStyle(who, desc string) (string, error) {
 // gear") go on every piece that has none of its own. Only when no pieces were named does a known style
 // (fancy, sexy, beach…) fill them in; anything else without pieces is refused, so nothing random goes on.
 func dressOutfit(who, outfit, pieces string) (string, []string, error) {
+	r, missing, err := dressOutfitR(who, outfit, pieces)
+	if err != nil {
+		return "", missing, err
+	}
+	if e := outfitErr(r); e != nil {
+		return "", missing, e
+	}
+	return strings.Join(r.Applied, ", "), append(missing, r.Rejected...), nil
+}
+
+// dressOutfitR (2.2.36): dressOutfit with the verified result (what's really on, what the game refused).
+func dressOutfitR(who, outfit, pieces string) (outfitResult, []string, error) {
 	pid := clothPedID(who)
 	if pid == "" {
-		return "", nil, errors.New("they aren't around")
+		return outfitResult{}, nil, errors.New("they aren't around")
 	}
 	male := pedIsMale(pid)
 	var want []string
@@ -252,9 +265,12 @@ func dressOutfit(who, outfit, pieces string) (string, []string, error) {
 	if len(want) == 0 {
 		if st, _, _ := readOutfitStyle(outfit); st != "" {
 			got, err := dressInStyle(pid, outfit)
-			return got, nil, err
+			if err != nil {
+				return outfitResult{}, nil, err
+			}
+			return outfitResult{Status: "applied", Requested: outfit, Applied: strings.Split(got, ", "), IdentityPreserved: true}, nil, nil
 		}
-		return "", nil, errors.New("no pieces named for \"" + outfit + "\"")
+		return outfitResult{}, nil, errors.New("no pieces named for \"" + outfit + "\"")
 	}
 	var outfitCols []string
 	for _, w := range cmWord.FindAllString(strings.ToLower(outfit), -1) {
@@ -264,7 +280,7 @@ func dressOutfit(who, outfit, pieces string) (string, []string, error) {
 	}
 	items, err := listWorn(pid)
 	if err != nil {
-		return "", nil, err
+		return outfitResult{}, nil, err
 	}
 	cur := wornPieces(items)
 	rememberOriginal(pid, cur)
@@ -290,14 +306,15 @@ func dressOutfit(who, outfit, pieces string) (string, []string, error) {
 		picks = append(picks, it)
 	}
 	if len(picks) == 0 {
-		return "", missing, errors.New("none of those pieces are in the game's clothes for a " + map[bool]string{true: "man", false: "woman"}[male])
+		return outfitResult{}, missing, errors.New("none of those pieces are in the game's clothes for a " + map[bool]string{true: "man", false: "woman"}[male])
 	}
 	keepCats := map[string]bool{"Underwear": true, "Socks": true, "Watches & bracelets": true, "Rings": true, "Earrings": true, "Necklaces": true, "Glasses & face": true}
 	newCats := map[string]bool{}
-	var add, names []string
+	var add []string
+	nameOf := map[string]string{}
 	for _, it := range picks {
 		add = append(add, it.ID)
-		names = append(names, clothingName(it.ID))
+		nameOf[kitOf(it.ID)] = clothingName(it.ID)
 		for c := range conflicts(it.Category) {
 			newCats[c] = true
 		}
@@ -308,9 +325,10 @@ func dressOutfit(who, outfit, pieces string) (string, []string, error) {
 			rm = append(rm, p.ID)
 		}
 	}
-	if err := clothSet(pid, add, rm); err != nil {
-		return "", missing, err
+	r := outfitTx(who, pid, outfit, "", add, rm, nameOf, true)
+	if len(missing) > 0 && r.ok() {
+		r.Status = "partially_applied"
+		r.Rejected = append(r.Rejected, missing...)
 	}
-	go afterChange(who, pid, true)
-	return strings.Join(names, ", "), missing, nil
+	return r, missing, nil
 }

@@ -228,13 +228,21 @@ func TestMemoryRecall(t *testing.T) {
 		memoryObserve(Event{Type: "dialogue", Text: "line", Originator: p.ID, Time: time.Now(), X: p.X, Y: p.Y, Z: p.Z})
 	}
 	closeSegments(true)
-	select {
-	case sg := <-segQueue:
-		if len(sg.Obs) != 5 {
-			t.Fatalf("segment %+v", sg)
+	// other tests leave their own segments queued (hand-overs, hands): this person's is the one checked
+	found := false
+	for !found {
+		select {
+		case sg := <-segQueue:
+			if sg.Actor != memKey(p.ID) {
+				continue
+			}
+			found = true
+			if len(sg.Obs) != 5 {
+				t.Fatalf("segment %+v", sg)
+			}
+		default:
+			t.Fatal("no segment")
 		}
-	default:
-		t.Fatal("no segment")
 	}
 	if got := knowledgeFor(p.ID, "can you buck me some money"); len(got) == 0 {
 		t.Fatal("BuckMe knowledge should apply")

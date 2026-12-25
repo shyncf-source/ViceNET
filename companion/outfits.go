@@ -421,6 +421,12 @@ func clothSet(pedID string, add, rm []string) error {
 // clothSetMode (2.2.4): mode "first:" puts the add list in before everything they have on (their own body
 // first: a piece of clothing that won't sit with it is the one left out). Returns the kits the game wouldn't take.
 func clothSetMode(pedID, mode string, add, rm []string) ([]string, error) {
+	return clothSetModeX(pedID, mode, add, rm, true)
+}
+
+// clothSetModeX (2.2.36): asyncRepair false = the caller (outfitTx) checks and repairs their body itself, in order,
+// before anything is saved; true = the old behaviour (bodyRepair in the background) for the low-level callers.
+func clothSetModeX(pedID, mode string, add, rm []string, asyncRepair bool) ([]string, error) {
 	if pedID == "" {
 		return nil, errors.New("they aren't around")
 	}
@@ -552,7 +558,9 @@ func clothSetMode(pedID, mode string, add, rm []string) ([]string, error) {
 				headOff = true
 			}
 		}
-		go bodyRepair(pedID, rm, headOff)
+		if asyncRepair {
+			go bodyRepair(pedID, rm, headOff)
+		}
 	}
 	return r.Bad, nil
 }
@@ -1106,15 +1114,26 @@ func conflicts(c string) map[string]bool {
 
 // wearDescribed: puts on the pieces described (comma-separated), each replacing what's of the same kind.
 func wearDescribed(who string, descs []string) (string, error) {
+	r := wearDescribedR(who, descs)
+	if err := outfitErr(r); err != nil {
+		return "", err
+	}
+	return strings.Join(r.Applied, ", "), nil // (2.2.36) what's really on, not what was picked
+}
+
+// wearDescribedR (2.2.36): wearDescribed through the outfit transaction, with the full verified result.
+func wearDescribedR(who string, descs []string) outfitResult {
+	req := strings.Join(descs, ", ")
 	pid := clothPedID(who)
 	items, err := listWorn(pid)
 	if err != nil {
-		return "", err
+		return outfitResult{Status: "unverified", Requested: req, Note: err.Error(), IdentityPreserved: true}
 	}
 	cur := wornPieces(items)
 	rememberOriginal(pid, cur)
 	male := pedIsMale(pid)
 	var add, rm, names []string
+	nameOf := map[string]string{}
 	skip := map[string]bool{}
 	var parts []string
 	for _, d := range descs {
@@ -1137,18 +1156,21 @@ func wearDescribed(who string, descs []string) (string, error) {
 		if id := strings.ToUpper(strings.TrimPrefix(strings.TrimPrefix(d, "0x"), "0X")); len(id) == 8 || len(id) == 16 {
 			it, ok = clothItemByID(id[len(id)-8:])
 			if ok && !fitsSex(it, male) { // (2.1.74) a men's piece never goes on a woman, nor the other way round
-				return "", fmt.Errorf("%s is a %s piece", clothingName(it.ID), map[bool]string{true: "women's", false: "men's"}[male])
+				return outfitResult{Status: "rejected", Requested: req, IdentityPreserved: true, Note: fmt.Sprintf("%s is a %s piece", clothingName(it.ID), map[bool]string{true: "women's", false: "men's"}[male])}
 			}
 		}
 		if !ok {
 			it, ok = matchCloth(d, male, skip)
 		}
 		if !ok {
+			// (2.2.36) a piece asked for that nothing fits: said, never swapped for another kind
+			names = append(names, "")
 			continue
 		}
 		skip[it.ID] = true
 		add = append(add, it.ID)
 		names = append(names, clothingName(it.ID))
+		nameOf[kitOf(it.ID)] = clothingName(it.ID)
 		cf := conflicts(it.Category)
 		for _, p := range cur {
 			if cf[p.Category] && p.ID != it.ID {
@@ -1157,13 +1179,18 @@ func wearDescribed(who string, descs []string) (string, error) {
 		}
 	}
 	if len(add) == 0 {
-		return "", errors.New("no piece like that in the game's clothes for them")
+		return outfitResult{Status: "rejected", Requested: req, IdentityPreserved: true, Note: "no piece like that in the game's clothes for them"}
 	}
-	if err := clothSet(pid, add, rm); err != nil {
-		return "", err
+	r := outfitTx(who, pid, req, "", add, rm, nameOf, true)
+	for _, nm := range names {
+		if nm == "" { // asked for, nothing of that kind in the game's clothes for them
+			r.Note = strings.TrimSpace(r.Note + " Something asked for had no piece of that kind for them.")
+			if r.Status == "applied" || r.Status == "repaired" {
+				r.Status = "partially_applied"
+			}
+		}
 	}
-	go afterChange(who, pid, true)
-	return strings.Join(names, ", "), nil
+	return r
 }
 
 // takeOff: what: "everything", "outfit" (all but underwear and socks), a group or kind ("top", "shoes"), or a
@@ -1199,11 +1226,11 @@ func takeOff(who, what string) (string, error) {
 	if len(rm) == 0 {
 		return "", errors.New("they aren't wearing anything like that")
 	}
-	if err := clothSet(pid, nil, rm); err != nil {
+	r := outfitTx(who, pid, "take off "+what, "", nil, rm, nil, true) // (2.2.36) verified
+	if err := outfitErr(r); err != nil {
 		return "", err
 	}
-	go afterChange(who, pid, true)
-	return strings.Join(names, ", "), nil
+	return strings.Join(r.Removed, ", "), nil
 }
 
 // setPieces: they end up in exactly these pieces (the body's own kits stay).
@@ -1241,18 +1268,20 @@ func setPieces(who string, want []string) error {
 		}
 	}
 	for _, p := range cur {
-		if !wantIDs[p.ID] && !own[p.ID] {
+		// (2.2.36) a piece known as clothing only from someone else's reading, with no name in any catalogue, is
+		// never taken off someone whose own body was never read (it could be their hair): unknown stays on
+		if !wantIDs[p.ID] && !own[p.ID] && !(len(own) == 0 && p.Category == "Clothing (no name)") {
 			rm = append(rm, p.ID)
 		}
 	}
 	if len(add) == 0 && len(rm) == 0 {
 		return nil
 	}
-	if err := clothSet(pid, add, rm); err != nil {
-		return err
+	r := outfitTx(who, pid, "a set outfit", "", add, rm, nil, true) // (2.2.36) verified
+	if len(add) == 0 && r.Status == "rejected" {
+		return errors.New("nothing came off")
 	}
-	go afterChange(who, pid, true)
-	return nil
+	return outfitErr(r)
 }
 
 func putOriginalBack(who string) error {
@@ -1385,7 +1414,7 @@ func companionPeds(s *Snapshot, r float64) []Ped {
 func outfitKeepTick(s *Snapshot) {
 	for _, p := range companionPeds(s, 40) {
 		n := npcSnapshot(p.ID)
-		if n.Key == "" || len(n.KeptClothes) == 0 || n.DressBreaks || keptFails[n.Key] >= 3 || time.Since(keptTry[n.Key]) < 2*time.Minute || changedRecently(p.ID, 90*time.Second) || clothIsBusy(p.ID) {
+		if n.Key == "" || len(n.KeptClothes) == 0 || n.DressBreaks || keptFails[n.Key] >= 3 || time.Since(keptTry[n.Key]) < 2*time.Minute || changedRecently(p.ID, 90*time.Second) || clothIsBusy(p.ID) || outfitBusy(p.ID) {
 			continue
 		}
 		envMu.Lock()
@@ -1582,7 +1611,14 @@ func dressForPlace(p Ped, n NPC, r OutfitRule, say bool) {
 		requestSpeak(P3Reaction, "outfit-env", trig, 0, func(t *SpeechTurn) { npcRespondT(id, "player", trig, 0, t) })
 		time.Sleep(2500 * time.Millisecond)
 	}
-	if err := clothSet(p.ID, add, rm); err != nil {
+	nameOf := map[string]string{}
+	for i, a := range add {
+		if i < len(names) {
+			nameOf[kitOf(a)] = names[i]
+		}
+	}
+	res := outfitTx(p.ID, p.ID, "dressed for "+r.Name, "", add, rm, nameOf, false) // (2.2.36) verified, same as any change
+	if err := outfitErr(res); err != nil && !(len(add) == 0 && len(res.Removed) > 0) {
 		docWrite("outfits", n.Name+": couldn't dress for "+r.Name+": "+err.Error())
 		return
 	}
@@ -1590,7 +1626,6 @@ func dressForPlace(p Ped, n NPC, r OutfitRule, say bool) {
 	envOn[n.Key] = r.Name
 	envPrev[n.Key] = pieceItems(cur)
 	envMu.Unlock()
-	go afterChange(p.ID, p.ID, false)
 	docWrite("outfits", fmt.Sprintf("%s dressed for %s: on %s; off %d piece(s)", n.Name, r.Name, firstNonEmpty(strings.Join(names, ", "), "nothing new"), len(rm)))
 }
 
@@ -1627,12 +1662,8 @@ func outfitActions() []*ActionDef {
 				}
 				go func() {
 					time.Sleep(1200 * time.Millisecond)
-					got, err := wearDescribed(pid, strings.Split(prm["what"], ","))
-					if err != nil {
-						publish("action", n.Name, "WearClothes: "+err.Error(), nil)
-						return
-					}
-					emitEvent("outfit_changed", nil, n.ID, pid, EmitOpts{Text: fmt.Sprintf("%s put on %s%s", name, got, map[bool]string{true: " (" + n.Name + " dressed them)"}[pid != n.ID]), ShortLived: true, Importance: 2})
+					r := wearDescribedR(pid, strings.Split(prm["what"], ","))
+					outfitReport(n, pid, name, prm["what"], r, "put on") // (2.2.36) verified: what's really on
 				}()
 				return ""
 			}},
@@ -1848,9 +1879,7 @@ func webOutfits(mux *http.ServeMux) {
 		case "off":
 			if len(in.Items) > 0 {
 				pid := clothPedID(id)
-				if err = clothSet(pid, nil, in.Items); err == nil {
-					go afterChange(id, pid, true)
-				}
+				err = outfitErr(outfitTx(id, pid, "take off", "", nil, in.Items, nil, true)) // (2.2.36)
 			} else {
 				got, err = takeOff(id, in.What)
 			}

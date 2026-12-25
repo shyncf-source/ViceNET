@@ -287,7 +287,8 @@ st = api("/api/state"); assert st["connected"] and st["player_name"] == "Jason",
 send(snapshot(peds)); time.sleep(0.3)
 acts = api("/api/fw/actions")["actions"]
 fp = [a for a in acts if a["name"] == "FollowPlayer"][0]
-assert fp["rules"] and any(p["id"] == B for p in fp["eligible_npcs"]), fp
+# (2.2.34) only someone asked to come along may follow: A was asked ("roll with me"), B never was
+assert fp["rules"] and not any(p["id"] == B for p in fp["eligible_npcs"]) and "asked_along(currentActor) == true" in fp["rules"], fp
 cw = [a for a in acts if a["name"] == "ClearWantedLevel"][0]
 assert not cw["eligible_npcs"], "no wanted level -> nobody can clear it"
 for path in ["/api/fw/overview", "/api/fw/prompts", "/api/fw/assets", "/api/fw/npcs", "/api/fw/triggers", "/api/fw/memory", "/api/fw/whisper", "/api/fw/voice-samples", "/api/fw/bus", "/api/v1/decorators"]:
@@ -305,6 +306,9 @@ api("/api/v1/actions", {"name": "TM_Wave", "description": "Wave.", "callbackUrl"
 assert any(a["name"] == "TM_Wave" for a in api("/api/fw/actions")["actions"])
 pv = api("/api/fw/prompt/preview", {"name": "dialogue_system", "npc": B})
 assert len(pv["messages"]) >= 2 and pv["messages"][0]["cache"], pv
+# (2.2.36) conversation intents and outfit transactions are reported; the visit templates are registered
+iv = api("/api/v1/intents"); assert "intents" in iv and "log" in iv, iv
+ot = api("/api/v1/outfits/transactions"); assert "log" in ot, ot
 print("framework OK")
 
 # 9. Persistent NPCs: ask for a number -> GiveContactToPlayer -> ViceNet ID, Meta name, DOB; recall respawns.

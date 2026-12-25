@@ -77,6 +77,9 @@ type Visit struct {
 	greeted            bool      // they said their arrival line
 	arrivalSaid        bool      // (2.1.50) the arrival line (with why they came) has been asked for
 	prepped            bool      // (2.1.53) their first line is being made ahead
+	QuestID, ObjID     string    // (2.2.36) a VisitPlayer quest step runs this visit: they never become a companion from it
+	Left               bool      // (2.2.36) they've headed off at the end of a short visit
+	WantReply          bool      // (2.2.36) the step wants your answer to why they came
 }
 
 var (
@@ -201,6 +204,7 @@ func startVisitFull(n NPC, target string, urgent bool, why, bring, by string, ho
 		if hostile {
 			go prepArrival(ent, hostileTrig(v), true)
 		} else {
+			visitConvIntent(v)
 			go prepArrival(ent, arrivalTrig(v), false)
 		}
 	}
@@ -343,6 +347,9 @@ func runVisit(v *Visit) {
 			v.State = "failed"
 		}
 		visitMu.Unlock()
+		if failed && v.Ent != "" {
+			endIntent(v.Ent, "cancelled", "the visit didn't happen: "+failWhy) // (2.2.36)
+		}
 		if failed {
 			// (1.31) a visit that doesn't happen is said, never left as "I'm here, waiting" with nobody there
 			publish("action", v.Name, v.Name+"'s visit didn't happen: "+failWhy, nil)
@@ -664,6 +671,7 @@ func runVisit(v *Visit) {
 			if v.Hostile {
 				go prepArrival(v.Ent, hostileTrig(v), true)
 			} else {
+				visitConvIntent(v)
 				go prepArrival(v.Ent, arrivalTrig(v), false)
 			}
 		}
@@ -803,7 +811,7 @@ func runVisit(v *Visit) {
 		}
 		atPark := v.parkSet && math.Hypot(p.X-v.parkX, p.Y-v.parkY) < 7
 		switch {
-		case v.Target == "player" && !v.Hostile && !v.companion && !p.Veh && d <= 100 && !isBriefVisit(v.Key):
+		case v.Target == "player" && !v.Hostile && !v.companion && !p.Veh && d <= 100 && !isBriefVisit(v.Key) && v.QuestID == "" && visitInvited(v):
 			// (2.0.32) on foot within 100 m of you: they're your companion from here (the companion package, the
 			// map icon); the follow brings them the rest of the way. Everyone else of the same group meet joins too.
 			v.companion = true
@@ -837,7 +845,7 @@ func runVisit(v *Visit) {
 				// Nobody becomes your companion from it.
 				applyTalkPackage(v.Ent, v.Target)
 				go briefStay(v)
-			} else if v.Target == "player" {
+			} else if v.Target == "player" && v.QuestID == "" && visitInvited(v) {
 				ent := v.Ent
 				go func() {
 					time.Sleep(4 * time.Second)
@@ -979,9 +987,47 @@ func arrivalTrig(v *Visit) string {
 	return "(You just walked up to " + v.TargetName + " in person" + visitFrom(v) + own + visitReason(v) + ". Say what you'd say right now.)"
 }
 
+// visitConvIntent (2.2.36): why they came, as a conversation intent: owed until a line that carries it is actually
+// played to whoever they came to see (arrivalSaid is set then, not when the line is asked for). A visit with no
+// stated reason (an invite, the texts) has no set topic: any line to them counts.
+func visitConvIntent(v *Visit) {
+	if v.Ent == "" || v.Hostile {
+		return
+	}
+	if ci, ok := openIntent(v.Ent); ok && ci.VisitID == visitIDOf(v) {
+		return
+	}
+	topic := v.Reason
+	if topic == "" && v.Why != "" && v.Why != "texted" && v.Why != "coming after them" && v.Why != "invited" {
+		topic = v.Why
+	}
+	vv := v
+	registerIntent(convIntent{Live: v.Ent, Target: firstNonEmpty(v.Target, "player"), Opening: arrivalTrig(v), Source: "visit",
+		Reason: firstNonEmpty(v.Reason, v.Why), Topic: topic, Required: true, VisitID: visitIDOf(v), QuestID: v.QuestID, ObjectiveID: v.ObjID, WantReply: v.WantReply,
+		onDelivered: func(convIntent) { visitMu.Lock(); vv.arrivalSaid = true; visitMu.Unlock() },
+		onEnd: func(ci convIntent) {
+			if ci.State == "failed" || ci.State == "cancelled" { // never holds their other lines back for good
+				visitMu.Lock()
+				vv.arrivalSaid = true
+				visitMu.Unlock()
+			}
+		}})
+}
+
+func visitIDOf(v *Visit) string { return v.Key + "@" + v.Started.Format("150405") }
+
 func arrivalLine(v *Visit) {
-	v.arrivalSaid = true
 	ent, tgt := v.Ent, v.Target
+	if v.Hostile {
+		v.arrivalSaid = true
+	} else {
+		visitConvIntent(v)
+		noteIntentTry(ent)
+		if !intentPendingFor(ent, "") { // (2.2.36) already said (you spoke first and their answer carried it)
+			dropPrepped(ent)
+			return
+		}
+	}
 	if speakPrepped(ent, tgt) { // (2.1.53) made on their way over: said at once
 		return
 	}
@@ -1300,6 +1346,9 @@ func briefStay(v *Visit) {
 			}
 			docWrite("visit", v.Name+": the short visit is over; they leave")
 			publish("action", v.Name, v.Name+" heads off", nil)
+			visitMu.Lock()
+			v.Left = true
+			visitMu.Unlock()
 			break
 		}
 	}
@@ -1441,4 +1490,19 @@ func crewReady(v *Visit, s *Snapshot) bool {
 		}
 	}
 	return true
+}
+
+// visitInvited (2.2.34): you asked them to come (texted them over, a plan you made, a meeting, the dashboard, back
+// from an errand you sent them on). Someone who came on their own ("decided to"), or because another person sent
+// them, doesn't become your companion on arriving: they come, talk, and you can ask them along.
+func visitInvited(v *Visit) bool {
+	w := strings.ToLower(v.Why)
+	switch {
+	case w == "decided to" || strings.Contains(w, "asked you to come over"):
+		return false
+	case w == "texted" || w == "dashboard" || w == "done with the errand" || w == "meeting here" ||
+		strings.HasPrefix(w, "late for the meeting") || strings.HasPrefix(w, "the plan for"):
+		return true
+	}
+	return askedAlong(v.Ent)
 }

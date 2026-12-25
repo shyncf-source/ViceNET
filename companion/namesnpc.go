@@ -67,6 +67,15 @@ func noteNPCNamesHeard(speaker, text string) {
 	if full, first := nameParts(speaker); full != "" && (nameIn(text, full) || (first != "" && nameIn(text, first))) && selfIntro(text) {
 		said = append(said, relKey(speaker))
 	}
+	// (2.2.35) a first name two people around share says nobody's name: then only the full name counts
+	firstN := map[string]int{}
+	for _, p := range s.Peds {
+		if p.Human && p.ID != speaker {
+			if _, first := nameParts(p.ID); first != "" {
+				firstN[strings.ToLower(first)]++
+			}
+		}
+	}
 	for _, p := range s.Peds {
 		if !p.Human || p.ID == speaker {
 			continue
@@ -75,7 +84,7 @@ func noteNPCNamesHeard(speaker, text string) {
 		if full == "" {
 			continue
 		}
-		if nameIn(text, full) || (first != "" && nameIn(text, first)) {
+		if nameIn(text, full) || (first != "" && firstN[strings.ToLower(first)] == 1 && nameIn(text, first)) {
 			said = append(said, relKey(p.ID))
 		}
 	}
@@ -375,6 +384,14 @@ func pronounNote(s *Snapshot, speaker string, actors []string, mask func(string)
 // 21:14: "Renee Pierce layin' on that horn": a companion you'd dismissed, someone he'd never met. Masking the
 // prompts left gaps (the scene's topic, people who'd driven off): the line itself is checked now.
 func maskUnknownNames(speaker, text string) string {
+	return naturalizeUnknownReferences(speaker, "", text)
+}
+
+// naturalizeUnknownReferences (2.2.35): maskUnknownNames, aware of who the line is said to. Someone they don't know
+// by name who is the one they're talking TO isn't called "that woman" to their face: a name used to address them
+// is dropped ("Hey Tiana, ..." → "Hey, ...", "..., Tiana?" → "...?"), and anywhere else in the line it becomes
+// "you". Talking ABOUT someone they don't know: a description ("that guy", "that woman") as before.
+func naturalizeUnknownReferences(speaker, recipient, text string) string {
 	if speaker == "" || speaker == "player" || strings.TrimSpace(text) == "" {
 		return text
 	}
@@ -445,12 +462,31 @@ func maskUnknownNames(speaker, text string) string {
 			who = "that woman"
 		}
 		pat := `\b` + regexp.QuoteMeta(name) + `\b`
-		if keep[strings.ToLower(parts[0])] { // the first name is someone else's they know: only the full name goes
-			pat = `\b` + regexp.QuoteMeta(name) + `\b`
+		if recipient != "" && (n.ID == recipient || n.Key == relKey(recipient)) {
+			text = addressedNameOut(text, name)
+			docWrite("guardrail", fmt.Sprintf("%s doesn't know the name of %s, who they're talking to: the name was left out", npcName(speaker), name))
+			continue
 		}
 		text = regexp.MustCompile(pat).ReplaceAllString(text, who)
 		docWrite("guardrail", fmt.Sprintf("%s doesn't know %s: their name in the line became %q", npcName(speaker), name, who))
 	}
+	return text
+}
+
+// addressedNameOut: the name of the person spoken to, out of the line: as a vocative it goes ("Hey Tiana," →
+// "Hey,", "Tiana, come on" → "Come on", "you okay, Tiana?" → "you okay?"); anywhere else it's "you".
+func addressedNameOut(text, name string) string {
+	q := regexp.QuoteMeta(name)
+	text = regexp.MustCompile(`(?i)\b(hey|yo|oh|look|listen|okay|ok|well|come on|man|girl)\s+`+q+`\b`).ReplaceAllString(text, "$1")
+	text = regexp.MustCompile(`,\s*`+q+`\b`).ReplaceAllString(text, "")
+	if m := regexp.MustCompile(`^(\W*)` + q + `\b[,!]?\s*(\S)`).FindStringSubmatchIndex(text); m != nil {
+		text = text[m[2]:m[3]] + strings.ToUpper(text[m[4]:m[5]]) + text[m[5]:]
+	}
+	text = regexp.MustCompile(`\b`+q+`'s\b`).ReplaceAllString(text, "your")
+	for v, y := range map[string]string{"is": "are", "was": "were", "has": "have", "does": "do", "doesn't": "don't", "isn't": "aren't", "wasn't": "weren't"} {
+		text = regexp.MustCompile(`\b`+q+`\s+`+regexp.QuoteMeta(v)+`\b`).ReplaceAllString(text, "you "+y)
+	}
+	text = regexp.MustCompile(`\b`+q+`\b`).ReplaceAllString(text, "you")
 	return text
 }
 

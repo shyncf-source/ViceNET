@@ -26,6 +26,9 @@ func outfitChangeCooling(key string) bool {
 }
 
 // changeOutfit: the swap. "" on success, else why not.
+// (2.2.36) LEGACY and unreachable: nothing calls changeOutfit any more (ChangeOutfit uses dressOutfitR, through the
+// verified outfit transaction). It respawns the person and can change their hair and face; it's kept only so old
+// plugin code that names it still builds. TestLegacyChangeOutfitUnreachable checks no caller comes back.
 func changeOutfit(key string) string {
 	n := npcSnapshot(key)
 	s := currentWorld()

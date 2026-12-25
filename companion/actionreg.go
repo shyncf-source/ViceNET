@@ -81,7 +81,7 @@ func actionsDir() string { return filepath.Join(baseDir, "actions") }
 // builtinRules: the eligibility of each built-in action, as decorator conditions.
 // "a; b" = AND of rules; "x | y" inside one rule = OR. "deco op value", args default to currentActor.
 var builtinRules = map[string]string{
-	"FollowPlayer":         "is_follower == false; is_police == false",
+	"FollowPlayer":         "is_follower == false; is_police == false; asked_along == true",
 	"MeetPlayer":           "is_police == false; is_follower == false",
 	"PlanMeetup":           "is_police == false; is_follower == false",
 	"GoToNearestCar":       "is_in_vehicle == false; is_in_combat == false; empty_car_nearby == true",
@@ -119,7 +119,7 @@ var builtinRules = map[string]string{
 	"GoSeePerson":          "is_in_combat == false; in_player_vehicle == false",
 	"GoOver":               "is_in_vehicle == false; is_in_combat == false",
 	"DriveUsThere":         "in_player_vehicle == true; player_in_vehicle == true; is_in_combat == false",
-	"BecomeCompanion":      "is_bodyguard == false; is_police == false",
+	"BecomeCompanion":      "is_bodyguard == false; is_police == false; with_player_or_asked == true",
 	"StopFollowing":        "is_follower == true",
 	"SetFormation":         "is_follower == true",
 	"FireWarningShots":     "is_armed == true",
@@ -174,7 +174,7 @@ var builtinRules = map[string]string{
 	"GoToLocation":         "is_in_vehicle == false; is_in_combat == false",
 	"DriveToLocation":      "is_in_combat == false; in_player_vehicle == false",
 	"LeaveInOwnCar":        "is_in_vehicle == false; is_in_combat == false; is_follower == false; is_bodyguard == false",
-	"FollowPlayerInCar":    "player_in_vehicle() == true; is_in_combat == false",
+	"FollowPlayerInCar":    "player_in_vehicle() == true; is_in_combat == false; with_player_or_asked == true",
 }
 
 var builtinEvent = map[string]string{

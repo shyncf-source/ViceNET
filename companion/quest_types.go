@@ -77,6 +77,12 @@ type QuestObjective struct {
 	DoneAt      time.Time       `json:"doneAt,omitempty"`
 	Reason      string          `json:"reason,omitempty"`
 	InSince     int64           `json:"inSinceGameMinute,omitempty"` // RemainInArea: since when they've been there
+	// (2.2.36) branching: without these, objectives run in order as before
+	OnSuccess  string            `json:"onSuccess,omitempty"`  // objective id to go to when this one is done
+	OnFailure  string            `json:"onFailure,omitempty"`  // objective id to go to instead of failing the quest
+	OnDecision map[string]string `json:"onDecision,omitempty"` // MakeDecision: chosen option -> objective id
+	OutcomeID  string            `json:"outcomeId,omitempty"`  // a name for the outcome this objective stands for
+	EndsQuest  bool              `json:"endsQuest,omitempty"`  // done: the quest is completed (a branch's last step)
 }
 
 // QuestReward: what the giver pays and what it does between you. Money goes through BuckMe, ViceNet's ledger
@@ -121,8 +127,10 @@ type Quest struct {
 	Objectives   []*QuestObjective         `json:"objectives"`
 	Current      int                       `json:"currentObjective"`
 	Rewards      QuestReward               `json:"rewards"`
-	Source       string                    `json:"source,omitempty"`    // api | dashboard | intelengine | mod:<name>
-	NewPeople    []string                  `json:"newPeople,omitempty"` // (2.2.11) people made for this job (ViceNet IDs)
+	Source       string                    `json:"source,omitempty"`       // api | dashboard | intelengine | mod:<name>
+	NewPeople    []string                  `json:"newPeople,omitempty"`    // (2.2.11) people made for this job (ViceNet IDs)
+	Transactions []QuestTransaction        `json:"transactions,omitempty"` // (2.2.36) money and items that changed hands for it (quest_txn.go)
+	FollowUpOf   string                    `json:"followUpOf,omitempty"`   // (2.2.36) the quest this one follows from (a refusal's consequence)
 
 	OfferDurationGameMinutes      int `json:"offerDurationGameMinutes,omitempty"`
 	CompletionDurationGameMinutes int `json:"completionDurationGameMinutes,omitempty"`

@@ -15,6 +15,8 @@ import (
 type preppedLine struct {
 	line, tone string
 	at         time.Time
+	intent     string // (2.2.36) the conversation intent it was made for ("" = none open then)
+	target     string // who it was made to be said to
 }
 
 var (
@@ -38,6 +40,10 @@ func prepArrival(id, eventText string, fight bool) {
 	}
 	prepBusy[id] = true
 	prepMu.Unlock()
+	intentAt0 := ""
+	if ci, ok := openIntent(id); ok {
+		intentAt0 = ci.ID
+	}
 	defer func() { prepMu.Lock(); delete(prepBusy, id); prepMu.Unlock() }()
 	s := currentWorld()
 	if s == nil {
@@ -101,7 +107,16 @@ func prepArrival(id, eventText string, fight bool) {
 		docWrite("prep", n.Name+": line made ahead came too late; dropped (they already spoke)")
 		return
 	}
-	prepLines[id] = preppedLine{line, tone, time.Now()}
+	ciID, ciTarget := "", ""
+	if ci, ok := openIntent(id); ok {
+		ciID, ciTarget = ci.ID, ci.Target
+	}
+	if ciID != intentAt0 { // (2.2.36) a different encounter began while it was being made: never said in it
+		prepMu.Unlock()
+		docWrite("prep", n.Name+": line made ahead belongs to an encounter that's over; dropped")
+		return
+	}
+	prepLines[id] = preppedLine{line, tone, time.Now(), ciID, ciTarget}
 	prepMu.Unlock()
 	docWrite("prep", n.Name+": first line ready ahead ("+time.Since(t0).Round(100*time.Millisecond).String()+"): "+truncate(line, 80))
 }
@@ -122,6 +137,22 @@ func takePrepAudio(voice, spoken string) *PCM {
 func speakPrepped(id, target string) bool {
 	prepMu.Lock()
 	pl, ok := prepLines[id]
+	// (2.2.36) made for another encounter (another intent, or another person to say it to): not this one
+	if ok {
+		cur := ""
+		if ci, ok2 := openIntent(id); ok2 {
+			cur = ci.ID
+		}
+		tg := target
+		if tg == "" || tg == noID {
+			tg = "player"
+		}
+		if pl.intent != cur || (pl.target != "" && pl.target != tg) {
+			delete(prepLines, id)
+			ok = false
+			docWrite("prep", npcName(id)+": the line made ahead was for another encounter; a fresh one is made")
+		}
+	}
 	if ok {
 		delete(prepLines, id)
 	} else {
@@ -145,13 +176,11 @@ func speakPrepped(id, target string) bool {
 	addHistory(id, n.Name, pl.line)
 	addDialogue(id, target, pl.line, "visit", false, "")
 	publish("speech", n.Name, pl.line, map[string]any{"prepared": true, "call": lastCallFor(n.Name)})
-	sayTone(id, n.Name, pl.line, pl.tone, n)
+	u := sayTone(id, n.Name, pl.line, pl.tone, n)
 	if volumeOf(pl.tone, false) == "shout" {
 		go shoutHeard(id, target, pl.line)
 	}
-	if target == "player" {
-		clearIntroOwed(id) // (2.2.15)
-	}
+	go intentWatch(id, target, pl.line, u) // (2.2.36) the same delivery check as any line: played, and carries the reason
 	docWrite("prep", n.Name+": said the line made ahead")
 	return true
 }

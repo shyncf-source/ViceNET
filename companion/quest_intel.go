@@ -148,6 +148,19 @@ func intelQuestShaped(giverKey string, sh *intelShape) (string, error) {
 		}
 		if err == nil {
 			var c Quest
+			if sh != nil && sh.Encounter { // (2.2.36) the giver comes to you: started at once, no text
+				q.Source = encounterSource + ":personal"
+				encounterBranches(q)
+				c, err = createQuest(q, q.Source)
+				if err == nil {
+					startEncounterQuest(c.ID)
+					return c.ID, nil
+				}
+				dropMissionPeople(q.NewPeople)
+				lastErr = err
+				msgs = append(msgs, Msg{Role: "assistant", Content: out}, Msg{Role: "user", Content: "That job can't be used: " + err.Error() + ". Fix exactly that and answer the whole JSON again (same format), using only the people, places and steps listed."})
+				continue
+			}
 			c, err = createQuest(q, "intelengine")
 			if err == nil {
 				c, err = offerQuest(c.ID, offer)

@@ -59,6 +59,7 @@ func loadQuests() {
 	if d.MsgNext > msgNext {
 		msgNext = d.MsgNext
 	}
+	reconcileTxnsLocked() // (2.2.36) a payment left half-way is never made again on its own
 }
 
 // saveQuestsLocked: written whole, atomically (caller holds questMu).
