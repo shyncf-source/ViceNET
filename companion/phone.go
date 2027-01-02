@@ -596,6 +596,10 @@ func npcAnswersText(key string) {
 			meet = fmt.Sprintf("You planned to %s %s (game time). It hasn't happened yet.", what, whenText(m.At))
 		}
 	}
+	askNote, askDone := visitAskAnswered(n) // they asked to come over: this text may be the yes or the no
+	if askNote != "" {
+		meet = strings.TrimSpace(meet + "\n" + askNote)
+	}
 	s := currentWorld()
 	where := ""
 	if observedTextPresence(s, n).near {
@@ -663,6 +667,9 @@ func npcAnswersText(key string) {
 		}
 	}
 	action, params = phoneOwnTripDropped(n, last, action, params) // the player said THEY are coming: no trip of theirs to the player
+	if askDone && bringsThemOver(action) { // the yes to their request was dealt with already: not a second trip
+		action = ""
+	}
 	if introduction.guests > 0 && text != "" && !strings.EqualFold(text, "NO REPLY") && !strings.EqualFold(text, "NO_REPLY") {
 		text, action, params = routeSocialReply(currentWorld(), n, introduction, text, action, params)
 		if action == "PlanHangout" && introduction.guests > 1 {
@@ -740,6 +747,10 @@ func npcAnswersText(key string) {
 }
 
 func runPhoneAction(n NPC, action string, params map[string]string) string {
+	if visitAskHolds(n, action, params) { // they asked to come over, and the player hasn't said yes
+		publish("action", n.Name, action+" held: they asked to come over and "+playerName()+" hasn't agreed", nil)
+		return ""
+	}
 	// (2.1.56) already on their way to you: a meet-up "where you are" is the same trip
 	if strings.EqualFold(action, "MeetPlayer") {
 		if v := visitOf(n.Key); v != nil && v.Target == "player" && v.State != "arrived" && v.State != "failed" {

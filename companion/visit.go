@@ -71,6 +71,7 @@ type Visit struct {
 	awayN                              int
 	destSet                            bool
 	// (2.1.31)
+	Asked              bool      // they asked by text first, and the player said yes
 	Reason, Expect     string    // why they're coming, what to expect (friendly visits from the Director)
 	driveBest          float64   // the closest their car got while out of sight
 	driveBestAt        time.Time // when it last got closer
@@ -1098,6 +1099,9 @@ func arrivalTrig(v *Visit) string {
 	own := ""
 	if v.Reason != "" { // (2.1.31) a Director visit: their own idea, for a reason
 		own = ". You came on your own: nobody called or invited you. Why you came: " + v.Reason + ". Open with that, in your own words (say why you're here), don't ask them what's going on or act like they called you"
+		if v.Asked { // they asked first
+			own = ". You texted to ask if you could come, and " + playerName() + " said yes: it was your idea, they didn't text you first. Why you came: " + v.Reason + ". Open with that, in your own words, and don't ask them why they texted or called"
+		}
 		own += ". Be specific: name the actual thing that brought you (what happened, who, where), not a vague hello"
 	}
 	return "(You just walked up to " + v.TargetName + " in person" + visitFrom(v) + own + visitReason(v) + ". Say what you'd say right now.)"

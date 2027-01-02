@@ -130,6 +130,10 @@ func visitIntentNote(n NPC) []string {
 	if vis == nil || vis.State != "arrived" || time.Since(v.At) > 40*time.Minute {
 		return nil
 	}
-	return []string{"You came to see " + firstNonEmpty(vis.TargetName, playerName()) + " on your own: nobody called or invited you. Why you came: " + v.Reason +
+	how := " on your own: nobody called or invited you. Why you came: "
+	if vis.Asked {
+		how = ": you texted to ask if you could come, and " + playerName() + " said yes. It was your idea, they didn't text first. Why you came: "
+	}
+	return []string{"You came to see " + firstNonEmpty(vis.TargetName, playerName()) + how + v.Reason +
 		". Keep that in mind: it's your reason, so you bring it up, you don't ask them why you're here or act like they called you. It's a short visit: you're not tagging along, you'll head off soon."}
 }

@@ -974,13 +974,17 @@ func inHijack(s *Snapshot) bool {
 // inFriendVisit: a persistent friend of the player comes over to see them (a real visit, with a reason from their
 // texts or their last time together).
 func inFriendVisit(s *Snapshot) bool {
+	ask := visitAskOn() // they text first, and come on a yes
+	if ask && visitAskBusy() {
+		return false
+	}
 	var cands []NPC
 	var ws []float64
 	total := 0.0
 	for _, n := range personas() {
 		lv := relationLevel(getRelation(n.Key, "player"))
 		base := map[string]float64{"close friend": 3, "confidant": 3, "partner": 3, "lover": 3, "family": 3, "friend": 2, "acquaintance": 0.7}[lv]
-		if base == 0 || isCompanionNPC(n) || n.Deceased || inUsed("fvisit|"+n.Key) || hostileToPlayer(n) {
+		if base == 0 || isCompanionNPC(n) || n.Deceased || inUsed("fvisit|"+n.Key) || hostileToPlayer(n) || (ask && !canAskToVisit(n)) {
 			continue
 		}
 		if n.ID != "" {
@@ -1019,6 +1023,10 @@ func inFriendVisit(s *Snapshot) bool {
 		if reason == "" {
 			reason, expect = visitPurpose(n, playerName(), currentWorld())
 		}
+		if ask {
+			askToVisit(n, visitAsk{Reason: reason, Expect: expect, Target: "player", TName: playerName(), Story: "friend_visit"})
+			return
+		}
 		markBriefVisit(n.Key) // (2.1.32) a short visit: nobody becomes your companion from it
 		if _, err := startVisitPrep(n, "player", false, reason, "", "", false, visitBrief(n.Key, reason, expect)); err != nil {
 			inDirNote(n.Name + " couldn't come to see you (" + err.Error() + ")")
@@ -1041,13 +1049,17 @@ func visitBrief(key, reason, expect string) func(*Visit) {
 
 // inCompanionVisit: someone who's a friend of one of the player's companions comes to see that companion.
 func inCompanionVisit(s *Snapshot) bool {
+	ask := visitAskOn() // they text the player first, and come on a yes
+	if ask && visitAskBusy() {
+		return false
+	}
 	for _, c := range s.Peds {
 		if !c.Follower && !c.Guard {
 			continue
 		}
 		cn := npcSnapshot(c.ID)
 		for _, x := range personas() {
-			if x.Key == cn.Key || isCompanionNPC(x) || x.Deceased || inUsed("cvisit|"+x.Key) {
+			if x.Key == cn.Key || isCompanionNPC(x) || x.Deceased || inUsed("cvisit|"+x.Key) || (ask && !canAskToVisit(x)) {
 				continue
 			}
 			lv := relationLevel(getRelation(x.Key, cn.Key))
@@ -1065,6 +1077,10 @@ func inCompanionVisit(s *Snapshot) bool {
 				reason, expect := about, ""
 				if reason == "" {
 					reason, expect = visitPurpose(x, cname, currentWorld())
+				}
+				if ask {
+					askToVisit(x, visitAsk{Reason: reason, Expect: expect, Target: cid, TName: cname, Story: "companion_visit"})
+					return
 				}
 				markBriefVisit(x.Key) // (2.1.32) a short visit: nobody becomes your companion from it
 				if _, err := startVisitPrep(x, cid, false, reason, "", "", false, visitBrief(x.Key, reason, expect)); err != nil {

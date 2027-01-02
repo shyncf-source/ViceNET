@@ -34,6 +34,9 @@ func setCameWhy(key, why string) {
 
 // visitWhyWords: a visit's reason as the visitor would put it.
 func visitWhyWords(v *Visit) string {
+	if v.Asked {
+		return "you texted to ask if you could come and " + playerName() + " said yes; it was your own idea (" + v.Reason + "), they didn't text you first"
+	}
 	switch v.Why {
 	case "texted":
 		return playerName() + " texted you and you agreed to come"
