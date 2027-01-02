@@ -637,6 +637,7 @@ func npcAnswersText(key string) {
 		"since_text": inPersonSince(n, lastTextTime(key), 24),
 		"knowledge":  withMeetSpots(knowledgeForText(key, phoneThreadText(key, 4))), // (2.0.11) only what the texts bring up; (2.1.56) real places to meet
 	})
+	accepted := startAcceptCheck(n, thread(key)) // a plan waiting on a yes: did this text agree to it?
 	out, err := chat("default", withLang([]Msg{{Role: "user", Content: prompt}}), n.Name+" (text)")
 	if err != nil {
 		publish("system", "", "Text reply failed: "+err.Error(), nil)
@@ -653,6 +654,7 @@ func npcAnswersText(key string) {
 			}
 		}
 	}
+	action, params = phoneAcceptedPlan(n, action, params, accepted) // a yes in the player's own words starts the outing they proposed
 	// (2.2.41) asked to hang out / plan something, and they answered with a meet-up: it's a hangout plan
 	if a := strings.ToLower(action); (a == "meetplayer" || a == "visitplayer" || a == "pickupplayer") && hangoutAskedByText(key) {
 		if _, busy := activeHangoutOf(key); !busy && hangoutOK(n) {
