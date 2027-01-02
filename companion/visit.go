@@ -1111,7 +1111,7 @@ func visitConvIntent(v *Visit) {
 	}
 	vv := v
 	registerIntent(convIntent{Live: v.Ent, Target: firstNonEmpty(v.Target, "player"), Opening: arrivalTrig(v), Source: "visit",
-		Reason: firstNonEmpty(v.Reason, v.Why), Topic: topic, Required: true, VisitID: visitIDOf(v), QuestID: v.QuestID, ObjectiveID: v.ObjID, WantReply: v.WantReply,
+		Reason: firstNonEmpty(v.Reason, v.Why), Topic: topic, AnyLine: topic == "", Required: true, VisitID: visitIDOf(v), QuestID: v.QuestID, ObjectiveID: v.ObjID, WantReply: v.WantReply,
 		onDelivered: func(convIntent) { visitMu.Lock(); vv.arrivalSaid = true; visitMu.Unlock() },
 		onEnd: func(ci convIntent) {
 			if ci.State == "failed" || ci.State == "cancelled" { // never holds their other lines back for good
@@ -1490,6 +1490,13 @@ func briefStay(v *Visit) {
 	briefMu.Unlock()
 }
 
+// saidToGroup: the trigger is the player's own line to their whole group (mygroup.go for the one who answers first,
+// answerInTurn for the others). A visitor who still owed an arrival line was held back on it like on an unprompted
+// remark, because only " says to you" counted as the player speaking to them.
+func saidToGroup(trigger string) bool {
+	return strings.Contains(trigger, " says to all of you (the whole group") || strings.Contains(trigger, " says to the whole group (")
+}
+
 // visitorHolding (2.1.50): someone on their way to you on a visit says nothing to you before their arrival line
 // (it was a passing remark, "you ain't dead yet", and the reason they came never got said).
 func visitorHolding(id, trigger string) bool {
@@ -1501,7 +1508,7 @@ func visitorHolding(id, trigger string) bool {
 	if v == nil || v.Target != "player" || v.arrivalSaid || v.State == "failed" || v.State == "" || time.Since(v.Started) > 20*time.Minute {
 		return false
 	}
-	if strings.Contains(trigger, " says to you") || strings.Contains(trigger, " whispers to you") || strings.Contains(trigger, "says to you and") {
+	if strings.Contains(trigger, " says to you") || strings.Contains(trigger, " whispers to you") || strings.Contains(trigger, "says to you and") || saidToGroup(trigger) {
 		return false // the player spoke to them: they answer
 	}
 	// (2.1.85) calling out to you from a way off is let through too (their piece still waits until they're with you)

@@ -61,7 +61,8 @@ type convIntent struct {
 	VisitID     string    `json:"visit_id,omitempty"`
 	Delivered   string    `json:"delivered_line,omitempty"`
 	DeliveredAt time.Time `json:"delivered_at,omitempty"`
-	Why         string    `json:"why,omitempty"` // the last thing that happened to it (debug)
+	Why         string    `json:"why,omitempty"`      // the last thing that happened to it (debug)
+	AnyLine     bool      `json:"any_line,omitempty"` // no stated reason (the texts, an invite): while Topic is empty, any line to them delivers it
 
 	onDelivered func(ci convIntent)
 	onEnd       func(ci convIntent)
@@ -102,7 +103,7 @@ func registerIntent(ci convIntent) string {
 	}
 	ci.Speaker = intentKeyOf(ci.Live)
 	ci.Name = npcName(ci.Live)
-	if ci.Topic == "" {
+	if ci.Topic == "" && !ci.AnyLine { // a "texted" visit's topic became the word "texted", which no spoken line carries
 		ci.Topic = topicFromTrigger(firstNonEmpty(ci.Reason, ci.Opening))
 	}
 	if ci.Target == "player" {
@@ -122,6 +123,9 @@ func registerIntent(ci convIntent) string {
 	intentMu.Unlock()
 	return ci.ID
 }
+
+// anyLine: an intent with no stated reason and no topic set since: any line to them delivers it.
+func (ci convIntent) anyLine() bool { return ci.AnyLine && ci.Topic == "" }
 
 func intentClosed(state string) bool {
 	return state == "completed" || state == "failed" || state == "cancelled"
@@ -179,6 +183,9 @@ func introOwed(id string) bool { return intentPendingFor(id, "player") }
 func introNote(id string) []string {
 	ci, ok := openIntent(id)
 	if !ok || ci.Target != "player" || !ci.DeliveredAt.IsZero() {
+		return nil
+	}
+	if ci.anyLine() && !ci.Intro { // nothing to bring up: their answer to you is their first line
 		return nil
 	}
 	what := firstNonEmpty(ci.Reason, strings.Trim(ci.Opening, "()"))
@@ -296,7 +303,7 @@ func intentWatch(speaker, target, line string, u *utterance) {
 		}
 		return
 	}
-	carried := topicCarried(firstNonEmpty(ci.Topic, ci.Reason), line)
+	carried := ci.anyLine() || topicCarried(firstNonEmpty(ci.Topic, ci.Reason), line)
 	// (2.2.45) a business visitor's real first line to you is their opening, whatever their words: a paraphrase
 	// ("a celebrity car show that needs a home") didn't match the plan's wording, so the opening stayed owed and
 	// they introduced themselves over and over
@@ -496,6 +503,9 @@ func standingWithSince(ci *convIntent, d float64) time.Time {
 
 func intentRetryTrig(ci convIntent) string {
 	what := firstNonEmpty(ci.Reason, ci.Topic, strings.Trim(ci.Opening, "()"))
+	if ci.anyLine() { // not the bare label ("texted", "invited")
+		what = "to see them, and you haven't said a word to them yet"
+	}
 	intro := ""
 	if ci.Intro {
 		intro = " You haven't told them who you are yet: your first name first."
