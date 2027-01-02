@@ -48,6 +48,49 @@ var (
 	nearTextClaim       = regexp.MustCompile("(?i)\\b(?:(?:i(?:'m| am)|im|i(?:'ve| have)|we(?:'re| are))\\s+(?:(?:literally|already|still|right|actually|standing|sitting|sat|stood|stuck)\\s+)*(?:here|there|next to you|beside you|behind you|in front of you|with you|outside your (?:door|car|window)|arrived|just (?:arrived|got (?:here|there))|at your (?:door|window))\\b|i (?:can see|can hear|see|hear|just saw) you\\b|(?:look|turn) (?:at me|around|behind you|to (?:your|the) (?:left|right))\\b|i (?:just )?(?:got|pulled|showed) (?:here|there|up)\\b)")
 )
 
+// "I'm here till 2", "I'm here at Podium", "standing here with the earrings": "here"/"there" followed
+// by a place of their own, a closing time or something they have with them says where THEY are, not that they are
+// with the player. Those sentences were cut as presence claims, and a reply made only of one became "I'm not with
+// you yet." in the middle of an ordinary chat.
+var (
+	hereAtPlace  = regexp.MustCompile(`(?i)^\s*,?\s*(?:(?:over|down|up|back|out)\s+)?(?:at|in|on|by|near|inside)\s+(?:(the|my|our|this|that|a|an|your|ur)\s+)?([\w'&-]+)`)
+	hereWith     = regexp.MustCompile(`(?i)^\s*with\s+([\w'$-]+)`)
+	hereUntil    = regexp.MustCompile(`(?i)^\s*(?:(?:'?til+|until)\b|all\s+(?:day|night|morning|afternoon|evening|week|weekend)\b|for\s+(?:another\b|the\s+(?:night|day|rest)\b|(?:like\s+|about\s+|at\s+least\s+)?(?:\d+|a\s+few|a\s+couple(?:\s+of)?|an?)\s+(?:more\s+)?(?:hours?|hrs?|days?|weeks?)\b))`)
+	hereToPlayer = map[string]bool{"you": true, "u": true, "ya": true, "your": true, "ur": true, "yours": true, "yall": true, "y'all": true}
+	hereArrival  = map[string]bool{"door": true, "front": true, "gate": true, "lobby": true, "entrance": true, "driveway": true, "curb": true, "window": true,
+		"spot": true, "corner": true, "car": true, "ride": true, "truck": true, "porch": true, "stairs": true, "steps": true, "parking": true, "lot": true, "place": true, "building": true}
+)
+
+// hereIsElsewhere: what follows a bare "here"/"there" places them somewhere of their own (never the player's door).
+func hereIsElsewhere(rest string) bool {
+	if m := hereAtPlace.FindStringSubmatch(rest); m != nil {
+		det, noun := strings.ToLower(m[1]), strings.ToLower(m[2])
+		switch {
+		case det == "your" || det == "ur" || hereToPlayer[noun]:
+			return false
+		case det == "my" || det == "our":
+			return true
+		}
+		return !hereArrival[noun]
+	}
+	if m := hereWith.FindStringSubmatch(rest); m != nil {
+		return !hereToPlayer[strings.ToLower(m[1])]
+	}
+	return hereUntil.MatchString(rest)
+}
+
+// nearClaimed: the sentence says they are with the player right now.
+func nearClaimed(part string) bool {
+	for _, m := range nearTextClaim.FindAllStringIndex(part, -1) {
+		hit := strings.ToLower(part[m[0]:m[1]])
+		if (strings.HasSuffix(hit, "here") || strings.HasSuffix(hit, "there")) && hereIsElsewhere(part[m[1]:]) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
 func groundPhoneReply(text string, presence textPresence) string {
 	raw := text
 	text = strings.TrimSpace(textStageDirections.ReplaceAllString(strings.ReplaceAll(text, "’", "'"), ""))
@@ -64,7 +107,7 @@ func groundPhoneReply(text string, presence textPresence) string {
 		if part == "" {
 			continue
 		}
-		if (!presence.inPlayerVehicle && vehicleTextClaim.MatchString(part)) || (!presence.near && (nearTextClaim.MatchString(part) || remoteTextStage.MatchString(part))) {
+		if (!presence.inPlayerVehicle && vehicleTextClaim.MatchString(part)) || (!presence.near && (nearClaimed(part) || remoteTextStage.MatchString(part))) {
 			blocked = true
 			continue
 		}
