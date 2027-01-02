@@ -113,6 +113,11 @@ func startHostileVisit(n NPC, by, why string) (string, error) {
 }
 
 func startVisitFull(n NPC, target string, urgent bool, why, bring, by string, hostile bool) (string, error) {
+	return startVisitPrep(n, target, urgent, why, bring, by, hostile, nil)
+}
+
+// startVisitPrep: the same; prep fills in the visit before it's stored and their first line is made.
+func startVisitPrep(n NPC, target string, urgent bool, why, bring, by string, hostile bool, prep func(*Visit)) (string, error) {
 	if n.Deceased {
 		return "", errors.New(n.Name + " is dead")
 	}
@@ -135,7 +140,7 @@ func startVisitFull(n NPC, target string, urgent bool, why, bring, by string, ho
 			for i := 0; i < 2400; i++ { // up to an hour of the game being away
 				time.Sleep(1500 * time.Millisecond)
 				if w := currentWorld(); w != nil && isConnected() && gameState() != "paused" {
-					if _, err := startVisitFull(n, target, urgent, why, bring, by, hostile); err != nil {
+					if _, err := startVisitPrep(n, target, urgent, why, bring, by, hostile, prep); err != nil {
 						docWrite("visit", n.Name+": "+err.Error())
 					}
 					return
@@ -205,6 +210,9 @@ func startVisitFull(n NPC, target string, urgent bool, why, bring, by string, ho
 		v.DestX, v.DestY, v.DestZ, v.destSet = s.Player.X, s.Player.Y, s.Player.Z, true
 	} else if t, ok := s.ped(target); ok {
 		v.DestX, v.DestY, v.DestZ, v.destSet = t.X, t.Y, t.Z, true
+	}
+	if prep != nil {
+		prep(v)
 	}
 	visitMu.Lock()
 	visits[n.Key] = v

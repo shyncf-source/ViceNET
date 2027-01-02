@@ -1020,24 +1020,23 @@ func inFriendVisit(s *Snapshot) bool {
 			reason, expect = visitPurpose(n, playerName(), currentWorld())
 		}
 		markBriefVisit(n.Key) // (2.1.32) a short visit: nobody becomes your companion from it
-		if _, err := startVisitFull(n, "player", false, reason, "", "", false); err != nil {
+		if _, err := startVisitPrep(n, "player", false, reason, "", "", false, visitBrief(n.Key, reason, expect)); err != nil {
 			inDirNote(n.Name + " couldn't come to see you (" + err.Error() + ")")
 			return
 		}
-		markVisitPurpose(n, reason, expect)
 		storyStart("friend_visit", n.Name, n.Key, playerName(), reason, expect, false)
 	}()
 	return true
 }
 
-// markVisitPurpose (2.1.31): the visit's reason and what to expect, on the visit and for their prompt.
-func markVisitPurpose(n NPC, reason, expect string) {
-	visitMu.Lock()
-	if v := visits[n.Key]; v != nil {
+// visitBrief: the visit's reason and what to expect, on the visit and for their prompt. It goes on before the visit
+// starts: their first line is made as they set off, so a reason added once the visit was under way came too late
+// for it, and that line had to guess why they were there.
+func visitBrief(key, reason, expect string) func(*Visit) {
+	return func(v *Visit) {
 		v.Reason, v.Expect = reason, expect
+		setVisitIntent(key, reason, expect)
 	}
-	visitMu.Unlock()
-	setVisitIntent(n.Key, reason, expect)
 }
 
 // inCompanionVisit: someone who's a friend of one of the player's companions comes to see that companion.
@@ -1068,11 +1067,10 @@ func inCompanionVisit(s *Snapshot) bool {
 					reason, expect = visitPurpose(x, cname, currentWorld())
 				}
 				markBriefVisit(x.Key) // (2.1.32) a short visit: nobody becomes your companion from it
-				if _, err := startVisitFull(x, cid, false, reason, "", "", false); err != nil {
+				if _, err := startVisitPrep(x, cid, false, reason, "", "", false, visitBrief(x.Key, reason, expect)); err != nil {
 					inDirNote(x.Name + " couldn't come to see " + cname + " (" + err.Error() + ")")
 					return
 				}
-				markVisitPurpose(x, reason, expect)
 				storyStart("companion_visit", x.Name, x.Key, cname, reason, expect, false)
 			}(x)
 			return true
