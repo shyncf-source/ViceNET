@@ -622,6 +622,7 @@ func npcAnswersText(key string) {
 	}
 	if !here {
 		meet = strings.TrimSpace(meet + "\n" + phoneNothingSetNote(key)) // (2.2.68) the truth: nothing set up
+		meet = strings.TrimSpace(meet + "\n" + playerComingNote(last))   // the player is the one coming
 	}
 	meet = strings.TrimSpace(meet + "\n" + observedTextPresence(s, n).note() + "\n" + contactRecency(n) + "\n" + strings.Join(missionAssignments(n), "\n"))
 	if work, ok := npcWorkplaceOwner(n, s); ok {
@@ -659,6 +660,7 @@ func npcAnswersText(key string) {
 			action = "PlanHangout"
 		}
 	}
+	action, params = phoneOwnTripDropped(n, last, action, params) // the player said THEY are coming: no trip of theirs to the player
 	if introduction.guests > 0 && text != "" && !strings.EqualFold(text, "NO REPLY") && !strings.EqualFold(text, "NO_REPLY") {
 		text, action, params = routeSocialReply(currentWorld(), n, introduction, text, action, params)
 		if action == "PlanHangout" && introduction.guests > 1 {
